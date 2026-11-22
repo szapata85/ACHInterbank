@@ -22,7 +22,7 @@ Luego ejecuta:
 ```text
 git status --short
 git rev-parse HEAD
-python scripts/validate-solution-projects.py
+dotnet sln ACHInterbank.sln list
 ```
 
 Si no hay `.git`, reporta `SHA=UNAVAILABLE_SOURCE_ARCHIVE_NO_GIT_METADATA`. Nunca inventes un commit.
