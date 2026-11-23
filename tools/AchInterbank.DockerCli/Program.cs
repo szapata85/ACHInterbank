@@ -3,8 +3,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-// Ejecutor local sin PowerShell, sin Bash en el host y sin archivo .env.
-// La configuracion local se lee del appsettings.json unico; no imprimir secretos.
+// Compose lee .env y las variables del entorno sin pasar secretos por la consola.
 try
 {
     return Execute(args);
@@ -46,6 +45,83 @@ static int Execute(string[] args)
         throw new InvalidOperationException("'reset' destruye datos del volumen SQL Server. Repita con --confirm-data-loss.");
 
     string root = LocateRepository();
+    var composeEnv = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    string? hostConnection = null;
+    if (action == "migrate" || !HasComposeConfiguration(root))
+        hostConnection = LoadLegacyConfiguration(root, composeEnv);
+
+    if (options.Contains("--no-auto-migrations"))
+        composeEnv["DATABASE_APPLY_MIGRATIONS"] = "false";
+    if (options.Contains("--seed"))
+        composeEnv["DATABASE_APPLY_SEED"] = "true";
+    if (options.Contains("--no-seed"))
+        composeEnv["DATABASE_APPLY_SEED"] = "false";
+
+    switch (action)
+    {
+        case "config":
+            // No mostrar `docker compose config`: contiene secretos resueltos.
+            Compose(root, composeEnv, "config", "--quiet");
+            Console.WriteLine("Compose validado. La contraseña no se imprimió.");
+            break;
+        case "infra":
+            EnsureSqlServer(root, composeEnv);
+            break;
+        case "migrate":
+            EnsureSqlServer(root, composeEnv);
+            Dictionary<string, string> efEnv = new(composeEnv, StringComparer.OrdinalIgnoreCase)
+            {
+                ["ASPNETCORE_ENVIRONMENT"] = "Development",
+                ["DOTNET_ENVIRONMENT"] = "Development",
+                ["Database__Provider"] = "SqlServer",
+                // EF en el host usa la cadena original, no sqlserver:1433.
+                ["ConnectionStrings__SqlConnection"] = hostConnection!
+            };
+            // dotnet-ef es herramienta local (.config/dotnet-tools.json).
+            // En una instalación nueva el SDK está, pero la herramienta aún no.
+            Console.WriteLine("Restaurando herramientas .NET locales (dotnet-ef)...");
+            Run(root, efEnv, "dotnet", "tool", "restore");
+            // dotnet-ef requiere project.assets.json de ambos proyectos al leer sus metadatos.
+            // No restaurar solo la herramienta: la restauración de NuGet es independiente.
+            Console.WriteLine("Restaurando paquetes NuGet de la API...");
+            Run(root, efEnv, "dotnet", "restore", "src/Cfa.ACHInterbank.Api/Cfa.ACHInterbank.Api.csproj");
+            Console.WriteLine("Restaurando paquetes NuGet de las migraciones SQL Server...");
+            Run(root, efEnv, "dotnet", "restore", "src/Cfa.ACHInterbank.Persistence.Migrations.SqlServer/Cfa.ACHInterbank.Persistence.Migrations.SqlServer.csproj");
+            Run(root, efEnv, "dotnet", "ef", "database", "update",
+                "--project", "src/Cfa.ACHInterbank.Persistence.Migrations.SqlServer",
+                "--startup-project", "src/Cfa.ACHInterbank.Api", "--context", "AchDbContext");
+            Console.WriteLine("Migraciones EF SQL Server aplicadas correctamente.");
+            break;
+        case "up":
+            if (options.Contains("--no-build"))
+                Compose(root, composeEnv, "up", "-d");
+            else
+                Compose(root, composeEnv, "up", "-d", "--build");
+            break;
+        case "down":
+            Compose(root, composeEnv, "down", "--remove-orphans");
+            break;
+        case "reset":
+            Compose(root, composeEnv, "down", "-v", "--remove-orphans");
+            Console.WriteLine("Volumen de SQL Server de este proyecto eliminado. No se borraron volúmenes de otros proyectos.");
+            break;
+        case "status":
+            Compose(root, composeEnv, "ps", "-a");
+            break;
+        case "logs":
+            Compose(root, composeEnv, "logs", "--tail", "100", "sqlserver", "achinterbank-api", "achinterbank-spa");
+            break;
+    }
+    return 0;
+}
+
+static bool HasComposeConfiguration(string root)
+    => File.Exists(Path.Combine(root, ".env"))
+        || new[] { "MSSQL_SA_PASSWORD", "ACH_DOCKER_SQL_CONNECTION", "ACH_JWT_SECRET" }
+            .All(key => !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(key)));
+
+static string LoadLegacyConfiguration(string root, IDictionary<string, string> composeEnv)
+{
     string settingsFile = Path.Combine(root, "src", "Cfa.ACHInterbank.Api", "appsettings.json");
     using JsonDocument settings = JsonDocument.Parse(File.ReadAllText(settingsFile), new JsonDocumentOptions
     {
@@ -90,72 +166,13 @@ static int Execute(string[] args)
     string serverKey = FindKey(sqlHost, "Server", "Data Source", "Address", "Addr", "Network Address")!;
     sqlHost[serverKey] = "sqlserver,1433";
 
-    Dictionary<string, string> composeEnv = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["MSSQL_SA_PASSWORD"] = password,
-        ["MSSQL_DB"] = dbName,
-        ["SQLSERVER_HOST_PORT"] = port.ToString(),
-        ["ACH_DOCKER_SQL_CONNECTION"] = sqlHost.ConnectionString,
-        ["DATABASE_APPLY_MIGRATIONS"] = (db.GetProperty("ApplyMigrations").GetBoolean() && !options.Contains("--no-auto-migrations")).ToString().ToLowerInvariant(),
-        ["DATABASE_APPLY_SEED"] = ((db.GetProperty("ApplySeed").GetBoolean() || options.Contains("--seed")) && !options.Contains("--no-seed")).ToString().ToLowerInvariant()
-    };
-
-    switch (action)
-    {
-        case "config":
-            // No mostrar `docker compose config`: contiene secretos resueltos.
-            Compose(root, composeEnv, "config", "-q");
-            Console.WriteLine("Compose validado. La contraseña no se imprimió.");
-            break;
-        case "infra":
-            EnsureSqlServer(root, composeEnv);
-            break;
-        case "migrate":
-            EnsureSqlServer(root, composeEnv);
-            Dictionary<string, string> efEnv = new(composeEnv, StringComparer.OrdinalIgnoreCase)
-            {
-                ["ASPNETCORE_ENVIRONMENT"] = "Development",
-                ["DOTNET_ENVIRONMENT"] = "Development",
-                ["Database__Provider"] = "SqlServer",
-                // EF en el host usa la cadena original, no sqlserver:1433.
-                ["ConnectionStrings__SqlConnection"] = connection
-            };
-            // dotnet-ef es herramienta local (.config/dotnet-tools.json).
-            // En una instalación nueva el SDK está, pero la herramienta aún no.
-            Console.WriteLine("Restaurando herramientas .NET locales (dotnet-ef)...");
-            Run(root, efEnv, "dotnet", "tool", "restore");
-            // dotnet-ef requiere project.assets.json de ambos proyectos al leer sus metadatos.
-            // No restaurar solo la herramienta: la restauración de NuGet es independiente.
-            Console.WriteLine("Restaurando paquetes NuGet de la API...");
-            Run(root, efEnv, "dotnet", "restore", "src/Cfa.ACHInterbank.Api/Cfa.ACHInterbank.Api.csproj");
-            Console.WriteLine("Restaurando paquetes NuGet de las migraciones SQL Server...");
-            Run(root, efEnv, "dotnet", "restore", "src/Cfa.ACHInterbank.Persistence.Migrations.SqlServer/Cfa.ACHInterbank.Persistence.Migrations.SqlServer.csproj");
-            Run(root, efEnv, "dotnet", "ef", "database", "update",
-                "--project", "src/Cfa.ACHInterbank.Persistence.Migrations.SqlServer",
-                "--startup-project", "src/Cfa.ACHInterbank.Api", "--context", "AchDbContext");
-            Console.WriteLine("Migraciones EF SQL Server aplicadas correctamente.");
-            break;
-        case "up":
-            if (options.Contains("--no-build"))
-                Compose(root, composeEnv, "up", "-d");
-            else
-                Compose(root, composeEnv, "up", "-d", "--build");
-            break;
-        case "down":
-            Compose(root, composeEnv, "down", "--remove-orphans");
-            break;
-        case "reset":
-            Compose(root, composeEnv, "down", "-v", "--remove-orphans");
-            Console.WriteLine("Volumen de SQL Server de este proyecto eliminado. No se borraron volúmenes de otros proyectos.");
-            break;
-        case "status":
-            Compose(root, composeEnv, "ps", "-a");
-            break;
-        case "logs":
-            Compose(root, composeEnv, "logs", "--tail", "100", "sqlserver", "achinterbank-api", "achinterbank-spa");
-            break;
-    }
-    return 0;
+    composeEnv["MSSQL_SA_PASSWORD"] = password;
+    composeEnv["MSSQL_DB"] = dbName;
+    composeEnv["SQLSERVER_HOST_PORT"] = port.ToString();
+    composeEnv["ACH_DOCKER_SQL_CONNECTION"] = sqlHost.ConnectionString;
+    composeEnv["DATABASE_APPLY_MIGRATIONS"] = db.GetProperty("ApplyMigrations").GetBoolean().ToString().ToLowerInvariant();
+    composeEnv["DATABASE_APPLY_SEED"] = db.GetProperty("ApplySeed").GetBoolean().ToString().ToLowerInvariant();
+    return connection;
 }
 
 static void EnsureSqlServer(string root, IReadOnlyDictionary<string, string> env)
@@ -229,7 +246,7 @@ static void PrintHelp()
           down                           Apaga el stack; conserva volumen SQL
           reset --confirm-data-loss      Elimina contenedores y volumen SQL (DESTRUCTIVO)
 
-        La contraseña se lee de src/Cfa.ACHInterbank.Api/appsettings.json.
-        No se utiliza PowerShell, Bash en el host, ni un archivo .env adicional.
+        Compose usa .env o variables de entorno. Sin ellos se conserva la configuración local de appsettings.json.
+        El comando migrate usa la conexión local de appsettings.json.
         """);
 }

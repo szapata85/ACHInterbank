@@ -48,7 +48,6 @@ public sealed class CyclesMenuSeeder : IDbSeeder
         canonical.IsActive = true;
 
         var catalog = await UpsertMenuItemAsync(
-            MenuItemConfiguration.AchCyclesCatalogId,
             canonical.Id,
             "Catálogo de ciclos",
             "/ach-cycles",
@@ -100,16 +99,16 @@ public sealed class CyclesMenuSeeder : IDbSeeder
     }
 
     private async Task<MenuItem> UpsertMenuItemAsync(
-        int id,
         int? parentId,
         string label,
         string route,
         string icon,
         int order)
     {
-        var item = await _context.MenuItems.FirstOrDefaultAsync(x => x.Id == id)
-            ?? await _context.MenuItems.FirstOrDefaultAsync(x =>
-                x.ParentId == parentId && x.Route == route);
+        // A generated ID can coincide with the legacy catalog ID on a new database.
+        var item = await _context.MenuItems
+            .OrderBy(x => x.Id)
+            .FirstOrDefaultAsync(x => x.ParentId == parentId && x.Route == route);
 
         if (item is null)
         {
