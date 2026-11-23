@@ -4,6 +4,9 @@ name: achinterbank
 # tools/AchInterbank.DockerCli -- <accion>; configuracion desde appsettings.json; no distribuya secretos en imagenes.
 services:
   sqlserver:
+    networks:
+      default:
+        ipv4_address: 192.168.50.10
     image: mcr.microsoft.com/mssql/server:2025-latest
     environment:
       ACCEPT_EULA: "Y"
@@ -22,6 +25,9 @@ services:
     restart: unless-stopped
 
   achinterbank-api:
+    networks:
+      default:
+        ipv4_address: 192.168.50.20
     build:
       context: .
       dockerfile: src/Cfa.ACHInterbank.Api/Dockerfile
@@ -87,6 +93,9 @@ services:
     restart: unless-stopped
 
   achinterbank-spa:
+    networks:
+      default:
+        ipv4_address: 192.168.50.30
     build:
       context: ./web/ach-interbank-ui
       dockerfile: Dockerfile
@@ -106,3 +115,11 @@ services:
 
 volumes:
   ach_sqlserver_data:
+
+networks:
+  default:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 192.168.50.0/24
+          gateway: 192.168.50.1

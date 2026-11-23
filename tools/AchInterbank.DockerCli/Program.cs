@@ -192,30 +192,19 @@ static void Compose(string workingDirectory, IReadOnlyDictionary<string, string>
 
 static void Run(string workingDirectory, IReadOnlyDictionary<string, string> environment, string executable, params string[] arguments)
 {
-    using Process process = Start(workingDirectory, environment, executable, false, arguments);
+    using Process process = Start(workingDirectory, environment, executable, arguments);
     process.WaitForExit();
     if (process.ExitCode != 0)
         throw new InvalidOperationException($"{executable} terminó con código {process.ExitCode}. Revise la salida anterior.");
 }
 
-static string Capture(string workingDirectory, IReadOnlyDictionary<string, string> environment, string executable, params string[] arguments)
-{
-    using Process process = Start(workingDirectory, environment, executable, true, arguments);
-    string output = process.StandardOutput.ReadToEnd();
-    process.WaitForExit();
-    if (process.ExitCode != 0)
-        throw new InvalidOperationException($"{executable} terminó con código {process.ExitCode}.");
-    return output;
-}
-
 static Process Start(string workingDirectory, IReadOnlyDictionary<string, string> environment, string executable,
-    bool captureOutput, params string[] arguments)
+    params string[] arguments)
 {
     ProcessStartInfo start = new(executable)
     {
         WorkingDirectory = workingDirectory,
-        UseShellExecute = false,
-        RedirectStandardOutput = captureOutput
+        UseShellExecute = false
     };
     foreach (string arg in arguments)
         start.ArgumentList.Add(arg);
