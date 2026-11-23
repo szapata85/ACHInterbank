@@ -278,10 +278,22 @@ public sealed class SoapIntegrationSettingsBootstrapper
         string methodName,
         int defaultTimeoutSeconds)
     {
-        var endpoint = ReadRequired(section, "Endpoint", methodName);
-        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var endpointUri)
-            || !string.IsNullOrEmpty(endpointUri.UserInfo)
-            || !string.IsNullOrEmpty(endpointUri.Fragment))
+        // A freshly provisioned environment can seed disabled SOAP methods without
+        // inventing target URLs. An enabled method still requires a real endpoint.
+        var enabledValue = section["Enabled"];
+        if (!bool.TryParse(enabledValue, out var enabled))
+        {
+            throw new InvalidOperationException(
+                $"SOAP_BOOTSTRAP_ENABLED_INVALID: '{methodName}' requires an explicit boolean Enabled value.");
+        }
+
+        var endpoint = enabled
+            ? ReadRequired(section, "Endpoint", methodName)
+            : section["Endpoint"]?.Trim() ?? string.Empty;
+        var hasValidEndpoint = Uri.TryCreate(endpoint, UriKind.Absolute, out var endpointUri);
+        if ((!hasValidEndpoint && !string.IsNullOrWhiteSpace(endpoint))
+            || (endpointUri is not null && (!string.IsNullOrEmpty(endpointUri.UserInfo)
+                || !string.IsNullOrEmpty(endpointUri.Fragment))))
         {
             throw new InvalidOperationException(
                 $"SOAP_BOOTSTRAP_ENDPOINT_INVALID: '{methodName}' requires a safe absolute endpoint URI.");
@@ -310,20 +322,13 @@ public sealed class SoapIntegrationSettingsBootstrapper
                 $"SOAP_BOOTSTRAP_MODE_INVALID: '{methodName}' mode must be Live, DryRun or Disabled.");
         }
 
-        var enabledValue = section["Enabled"];
-        if (!bool.TryParse(enabledValue, out var enabled))
-        {
-            throw new InvalidOperationException(
-                $"SOAP_BOOTSTRAP_ENABLED_INVALID: '{methodName}' requires an explicit boolean Enabled value.");
-        }
-
         var timeoutSeconds = string.IsNullOrWhiteSpace(section["TimeoutSeconds"])
             ? defaultTimeoutSeconds
             : ReadTimeout(section, "TimeoutSeconds");
 
         return new SoapOperationBootstrapSpec(
             methodName,
-            endpointUri.AbsoluteUri,
+            endpointUri?.AbsoluteUri ?? string.Empty,
             soapAction,
             NormalizeMode(operatingMode),
             timeoutSeconds,
