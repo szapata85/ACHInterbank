@@ -1,0 +1,9 @@
+namespace Cfa.ACHInterbank.Domain.Models.ACH;
+
+public class TransactionTypeCatalog
+{
+    public string Code { get; set; } = null!;
+    public string Name { get; set; } = null!;
+    public string? Description { get; set; }
+    public bool IsActive { get; set; } = true;
+}

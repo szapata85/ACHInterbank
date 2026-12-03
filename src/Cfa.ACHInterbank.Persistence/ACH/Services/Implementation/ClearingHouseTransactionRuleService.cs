@@ -295,19 +295,29 @@ public class ClearingHouseTransactionRuleService : IClearingHouseTransactionRule
         return await GetByIdRequiredAsync(id, ct);
     }
 
-    public async Task<ClearingHouseTransactionRuleDto> ActivateVersionAsync(
+    public Task<ClearingHouseTransactionRuleDto> ActivateVersionAsync(
+        int clearingHouseId,
+        int id,
+        CancellationToken ct)
+        => CatalogWriteTransaction.RunAsync(_context, () => ActivateVersionCoreAsync(clearingHouseId, id, ct), ct);
+
+    private async Task<ClearingHouseTransactionRuleDto> ActivateVersionCoreAsync(
         int clearingHouseId,
         int id,
         CancellationToken ct)
     {
         var entity = await GetEntityRequiredAsync(clearingHouseId, id, ct);
+        await EnsureCatalogTypeAsync(entity.TransactionType, ct);
         await EnsureNoActiveOverlapAsync(entity, ct);
         entity.IsActive = true;
         await _context.SaveChangesAsync(ct);
         return await GetByIdRequiredAsync(id, ct);
     }
 
-    public async Task<ClearingHouseTransactionRuleDto> SetActiveAsync(int id, bool isActive, CancellationToken ct)
+    public Task<ClearingHouseTransactionRuleDto> SetActiveAsync(int id, bool isActive, CancellationToken ct)
+        => CatalogWriteTransaction.RunAsync(_context, () => SetActiveCoreAsync(id, isActive, ct), ct);
+
+    private async Task<ClearingHouseTransactionRuleDto> SetActiveCoreAsync(int id, bool isActive, CancellationToken ct)
     {
         var entity = await _context.ClearingHouseTransactionRules
             .FirstOrDefaultAsync(x => x.Id == id, ct)
@@ -315,6 +325,7 @@ public class ClearingHouseTransactionRuleService : IClearingHouseTransactionRule
 
         if (isActive)
         {
+            await EnsureCatalogTypeAsync(entity.TransactionType, ct);
             await EnsureNoActiveOverlapAsync(entity, ct);
         }
 
@@ -323,7 +334,28 @@ public class ClearingHouseTransactionRuleService : IClearingHouseTransactionRule
         return await GetByIdRequiredAsync(id, ct);
     }
 
-    private async Task<ClearingHouseTransactionRuleDto> CreateVersionCoreAsync(
+    private Task<ClearingHouseTransactionRuleDto> CreateVersionCoreAsync(
+        int clearingHouseId,
+        TransactionTypeEnum transactionType,
+        PrenotificationRequirementMode prenotificationMode,
+        int? prenotificationLeadBusinessDays,
+        DateTime effectiveFrom,
+        DateTime? effectiveTo,
+        bool isActive,
+        string normativeSource,
+        string normativeReference,
+        string? notes,
+        bool requiresReceiverIdentificationValidation,
+        ValidationRequirementMode receiverIdentificationValidationMode,
+        PrenotificationResponseDeadlineMode prenotificationResponseDeadlineMode,
+        int? prenotificationResponseWindowCycles,
+        bool tacitAcceptanceEnabled,
+        int? validationRetentionMonthsAfterLastMonetaryUse,
+        CancellationToken ct)
+        => CatalogWriteTransaction.RunAsync(_context, () => CreateVersionLockedAsync(
+            clearingHouseId, transactionType, prenotificationMode, prenotificationLeadBusinessDays, effectiveFrom, effectiveTo, isActive, normativeSource, normativeReference, notes, requiresReceiverIdentificationValidation, receiverIdentificationValidationMode, prenotificationResponseDeadlineMode, prenotificationResponseWindowCycles, tacitAcceptanceEnabled, validationRetentionMonthsAfterLastMonetaryUse, ct), ct);
+
+    private async Task<ClearingHouseTransactionRuleDto> CreateVersionLockedAsync(
         int clearingHouseId,
         TransactionTypeEnum transactionType,
         PrenotificationRequirementMode prenotificationMode,
@@ -344,6 +376,7 @@ public class ClearingHouseTransactionRuleService : IClearingHouseTransactionRule
     {
         await EnsureClearingHouseExistsAsync(clearingHouseId, ct);
         EnsureSupportedType(transactionType);
+        if (isActive) await EnsureCatalogTypeAsync(transactionType, ct);
         ValidateCanonicalDecision(
             prenotificationMode,
             prenotificationLeadBusinessDays,
@@ -428,6 +461,12 @@ public class ClearingHouseTransactionRuleService : IClearingHouseTransactionRule
         _context.ClearingHouseTransactionRules.Add(entity);
         await _context.SaveChangesAsync(ct);
         return await GetByIdRequiredAsync(entity.Id, ct);
+    }
+
+    private async Task EnsureCatalogTypeAsync(TransactionTypeEnum type, CancellationToken ct)
+    {
+        try { await OperationalCatalogAdmission.EnsureTransactionAsync(_context, type, ct); }
+        catch (ArgumentException ex) { throw new InvalidOperationException(ex.Message, ex); }
     }
 
     private async Task EnsureNoActiveOverlapAsync(ClearingHouseTransactionRule entity, CancellationToken ct)

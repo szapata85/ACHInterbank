@@ -4,8 +4,9 @@ rem ACHInterbank NAV6 - Docker SQL Server (sin PowerShell)
 rem Requiere Docker Desktop, Docker Compose y .NET SDK 10.
 rem Ejemplos:
 rem   docker-ach.cmd config
-rem   docker-ach.cmd up (build, migraciones y seed de Compose)
-rem   docker-ach.cmd migrate (opcional, desde el host con appsettings.json local)
+rem   docker-ach.cmd migrate
+rem   docker-ach.cmd migrate (servidor nuevo / esquema inicial)
+rem   docker-ach.cmd up --seed --no-auto-migrations (sembrado inicial y build)
 rem   docker-ach.cmd status
 rem   docker-ach.cmd logs
 rem   docker-ach.cmd down

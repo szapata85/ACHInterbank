@@ -1,3 +1,4 @@
+import { CatalogTypesApiService } from '../../../../features/catalogs/services/catalog-types-api.service';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { Router } from '@angular/router';
@@ -88,6 +89,13 @@ describe('TransactionCreateComponent', () => {
     await TestBed.configureTestingModule({
       imports: [TransactionCreateComponent, NoopAnimationsModule],
       providers: [
+        { provide: CatalogTypesApiService, useValue: { list: jasmine.createSpy('list').and.callFake((type: string) => type === 'transaction-types' ? of([
+          { code: '1', name: 'Crédito' }, { code: '2', name: 'Débito desde API' }, { code: '3', name: 'Prenotificación' },
+          { code: '4', name: 'Reversión' }, { code: '5', name: 'Devolución' }
+        ]) : of([
+          { code: '1', name: 'Cuenta corriente' }, { code: '2', name: 'Ahorros desde API' },
+          { code: '3', name: 'Depósito electrónico' }
+        ])) } },
         { provide: TransactionsApiService, useValue: txApi },
         { provide: FinancialInstitutionsApiService, useValue: institutionsApi },
         { provide: CustomersApiService, useValue: customersApi },
@@ -143,6 +151,26 @@ describe('TransactionCreateComponent', () => {
     });
     component.form.updateValueAndValidity();
   }
+
+  it('consulta tipos de cuenta al backend y utiliza las etiquetas recibidas', () => {
+    expect(TestBed.inject(CatalogTypesApiService).list).toHaveBeenCalledWith('account-types');
+    expect(component.accountCatalog.ready()).toBeTrue();
+    expect(component.accountCatalog.options().map(item => item.code)).toEqual([1, 2, 3]);
+    expect(component.accountCatalog.label(2)).toBe('Ahorros desde API');
+  });
+
+  it('consulta tipos de transacción y conserva únicamente débito como opción de originación', () => {
+    expect(TestBed.inject(CatalogTypesApiService).list).toHaveBeenCalledWith('transaction-types');
+    expect(component.transactionTypeCatalog.ready()).toBeTrue();
+    expect(component.transactionTypeCatalog.originOptions()).toEqual([{ code: TransactionTypeEnum.Debit, name: 'Débito desde API' }]);
+  });
+
+  it('bloquea el envío si falta el débito en el catálogo', () => {
+    fillValidForm();
+    component.transactionTypeCatalog.options.set([{ code: TransactionTypeEnum.Credit, name: 'Crédito' }]);
+    component.submit();
+    expect(txApi.createTransaction).not.toHaveBeenCalled();
+  });
 
   it('carga los catálogos actuales y conserva las opciones funcionales del formulario', () => {
     expect(customersApi.getAll).toHaveBeenCalledTimes(1);

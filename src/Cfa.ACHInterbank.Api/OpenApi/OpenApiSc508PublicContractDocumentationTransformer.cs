@@ -97,6 +97,12 @@ public sealed class OpenApiSc508PublicContractDocumentationTransformer : IOpenAp
                 "Actualizar configuración de branding",
                 "Guarda la configuración de branding recibida en el body y devuelve la configuración resultante."),
 
+            [("CatalogTypes", "GetAccountTypes")] = new(
+                "Consultar tipos de cuenta",
+                "Consulta los códigos internos y nombres de los tipos de cuenta registrados en AccountTypes. El CRUD administrativo usa las rutas genéricas de catálogos y exige CanManageAch."),
+            [("CatalogTypes", "GetTransactionTypes")] = new(
+                "Consultar tipos de transacción",
+                "Consulta los códigos internos y nombres registrados en TransactionTypes. No habilita nuevas reglas de originación ni representa códigos NACHA-M."),
             [("CatalogTypes", "GetAll")] = new(
                 "Listar valores de un tipo de catálogo",
                 "Consulta los valores del tipo de catálogo indicado por catalogType y conserva la respuesta de validación declarada por la acción cuando el tipo no es válido."),

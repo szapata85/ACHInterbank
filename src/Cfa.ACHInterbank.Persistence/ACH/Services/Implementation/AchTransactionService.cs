@@ -277,6 +277,7 @@ public class AchTransactionService : IAchTransactionService
                         return;
                     }
 
+                    await OperationalCatalogAdmission.EnsureOriginAsync(_context, request.Type, request.AccountType, request.IsPrenotification, ct);
                     var customerContext = await EnsureCustomerAndAccountsAsync(request, ct);
                     await _context.SaveChangesAsync(ct);
 

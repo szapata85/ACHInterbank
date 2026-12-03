@@ -20,6 +20,11 @@
 <ui-estado-error *ngIf="!loading && loadError" titulo="No fue posible cargar el tercero" [mensaje]="loadError" (reintentar)="loadAll()"></ui-estado-error>
 
 <ng-container *ngIf="!loading && !loadError && thirdParty as party">
+          <div *ngIf="accountCatalog.loading()" role="status">Cargando tipos de cuenta…</div>
+          <div *ngIf="accountCatalog.error()" role="alert">{{ accountCatalog.error() }}
+            <button type="button" (click)="accountCatalog.load()">Reintentar</button>
+          </div>
+
   <section class="card master-summary" data-testid="third-party-master-summary">
     <div>
       <span class="eyebrow">Identidad canónica</span>
@@ -86,9 +91,7 @@
         Tipo de cuenta
         <select formControlName="accountType" data-testid="account-type">
           <option [ngValue]="null">Selecciona</option>
-          <option [ngValue]="ThirdPartyAccountType.Checking">Corriente</option>
-          <option [ngValue]="ThirdPartyAccountType.Savings">Ahorros</option>
-          <option [ngValue]="ThirdPartyAccountType.ElectronicDeposits">Depósito electrónico</option>
+          <option *ngFor="let option of accountCatalog.activeOptions()" [ngValue]="option.code">{{ option.name }}</option>
         </select>
       </label>
       <label>
@@ -97,7 +100,7 @@
       </label>
       <div class="form-actions full-width">
         <button type="button" class="btn btn-outline" (click)="toggleAccountCreate()">Cancelar</button>
-        <button type="submit" class="btn btn-primary" [disabled]="saving">{{ saving ? 'Guardando…' : 'Guardar cuenta' }}</button>
+        <button type="submit" class="btn btn-primary" [disabled]="saving || !accountCatalog.contains(accountCreateForm.controls.accountType.value)">{{ saving ? 'Guardando…' : 'Guardar cuenta' }}</button>
       </div>
     </form>
   </section>

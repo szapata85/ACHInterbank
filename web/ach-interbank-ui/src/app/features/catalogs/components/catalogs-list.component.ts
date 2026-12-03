@@ -42,7 +42,9 @@ export class CatalogsListComponent implements OnInit {
     { label: 'Tipos de teléfono', route: '/catalogs/phone-types', icon: 'call' },
     { label: 'Tipos de correo', route: '/catalogs/email-types', icon: 'mail' },
     { label: 'Tipos de dirección', route: '/catalogs/address-types', icon: 'location_on' },
-    { label: 'Códigos de transacción', route: '/catalogs/transaction-codes', icon: 'numbers' }
+    { label: 'Códigos de transacción', route: '/catalogs/transaction-codes', icon: 'numbers' },
+    { label: 'Tipos de transacción', route: '/catalogs/transaction-types', icon: 'category' },
+    { label: 'Tipos de cuenta', route: '/catalogs/account-types', icon: 'account_balance_wallet' }
   ];
 
   ngOnInit(): void {

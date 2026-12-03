@@ -74,11 +74,12 @@ export class CatalogTypesAdminComponent implements OnInit {
         const eliminar = document.createElement('button');
         eliminar.type = 'button';
         eliminar.classList.add('link');
-        eliminar.innerText = 'Eliminar';
-        eliminar.setAttribute('aria-label', 'Eliminar registro ' + String(params.data?._original?.code ?? ''));
+        eliminar.innerText = this.operationalCatalog ? (params.data?._original?.isActive === false ? 'Reactivar' : 'Desactivar') : 'Eliminar';
+        eliminar.setAttribute('aria-label', eliminar.innerText + ' registro ' + String(params.data?._original?.code ?? ''));
         eliminar.addEventListener('click', () => {
           if (params.data?._original) {
-            this.remove(params.data._original);
+            if (this.operationalCatalog && params.data._original.isActive === false) this.reactivate(params.data._original);
+            else this.remove(params.data._original);
           }
         });
         container.append(editar, eliminar);
@@ -87,11 +88,20 @@ export class CatalogTypesAdminComponent implements OnInit {
     }
   ];
 
+  get operationalCatalog(): boolean { return this.catalogType === 'account-types' || this.catalogType === 'transaction-types'; }
+  canonicalName(code: string): string {
+    const names = this.catalogType === 'account-types'
+      ? ['Cuenta corriente', 'Cuenta de ahorros', 'Depósito electrónico']
+      : ['Crédito', 'Débito', 'Prenotificación', 'Reversión', 'Devolución'];
+    return /^[1-5]$/.test(code) ? names[Number(code) - 1] ?? '' : '';
+  }
+
   get filasGrilla(): any[] {
     return this.rows.map((row) => ({
       code: row.code,
       name: row.name,
       description: row.description || '-',
+      state: row.isActive === false ? 'Inactivo' : 'Activo',
       acciones: 'Editar/Eliminar',
       _original: row
     }));
@@ -106,6 +116,13 @@ export class CatalogTypesAdminComponent implements OnInit {
   ngOnInit(): void {
     const data = this.route.snapshot.data;
     this.catalogType = String(data['catalogType'] ?? '').trim();
+    if (this.catalogType === 'transaction-types' || this.catalogType === 'account-types') {
+      const pattern = this.catalogType === 'account-types' ? /^[1-3]$/ : /^[1-5]$/;
+      this.form.controls.code.setValidators([Validators.required, Validators.pattern(pattern)]);
+      this.form.controls.code.updateValueAndValidity();
+      this.columnas.splice(3, 0, { field: 'state', headerName: 'Estado', minWidth: 110, maxWidth: 150 });
+      this.form.controls.code.valueChanges.subscribe(code => this.form.controls.name.setValue(this.canonicalName(String(code ?? '')), { emitEvent: false }));
+    }
     this.title = String(data['title'] ?? this.title);
     this.subtitle = String(data['subtitle'] ?? this.subtitle);
     this.load();
@@ -168,6 +185,11 @@ export class CatalogTypesAdminComponent implements OnInit {
       description: String(this.form.getRawValue().description ?? '').trim() || null
     };
 
+    if (this.operationalCatalog && payload.name !== this.canonicalName(payload.code)) {
+      this.operationError = 'El nombre financiero es fijo. Modifica la descripción administrativa.';
+      this.cdr.markForCheck();
+      return;
+    }
     this.saving = true;
     this.operationError = '';
     this.successMessage = '';
@@ -193,6 +215,16 @@ export class CatalogTypesAdminComponent implements OnInit {
     });
   }
 
+  reactivate(row: CatalogTypeItem): void {
+    if (this.saving || this.deleting || this.loading) return;
+    this.saving = true;
+    this.operationError = '';
+    this.api.update(this.catalogType, row.code, { code: row.code, name: row.name, description: row.description, isActive: true }).pipe(take(1)).subscribe({
+      next: () => { this.saving = false; this.notifications.success('Registro reactivado.'); this.cancelEdit(); this.load(); },
+      error: err => { this.saving = false; this.operationError = catalogErrorMessage(err, 'No pudimos reactivar el registro.'); this.notifications.error(this.operationError); this.cdr.markForCheck(); }
+    });
+  }
+
   remove(row: CatalogTypeItem): void {
     if (!this.catalogType || this.saving || this.deleting || this.loading) return;
 
@@ -201,9 +233,9 @@ export class CatalogTypesAdminComponent implements OnInit {
       {
         width: 'min(92vw, 440px)',
         data: {
-          title: 'Eliminar registro',
-          message: `¿Quieres eliminar el código ${row.code}? Esta acción no se puede deshacer.`,
-          confirmText: 'Eliminar registro',
+          title: this.operationalCatalog ? 'Desactivar registro' : 'Eliminar registro',
+          message: this.operationalCatalog ? `¿Desactivar el código ${row.code} para nuevas operaciones? Se conserva su historial.` : `¿Quieres eliminar el código ${row.code}? Esta acción no se puede deshacer.`,
+          confirmText: this.operationalCatalog ? 'Desactivar registro' : 'Eliminar registro',
           destructive: true
         }
       }
@@ -216,7 +248,7 @@ export class CatalogTypesAdminComponent implements OnInit {
       this.api.delete(this.catalogType, row.code).subscribe({
         next: () => {
           this.deleting = false;
-          this.successMessage = 'El registro se eliminó correctamente.';
+          this.successMessage = this.operationalCatalog ? 'El registro se desactivó correctamente.' : 'El registro se eliminó correctamente.';
           this.notifications.success(this.successMessage);
           if (this.editingCode === row.code) this.cancelEdit();
           this.load();

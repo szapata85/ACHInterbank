@@ -601,6 +601,9 @@ public class AchTransactionNachaTests
             addendas: null,
             ct: CancellationToken.None);
 
+        var accountTypeCatalogRow = await context.AccountTypes.SingleAsync(x => x.Code == "1");
+        accountTypeCatalogRow.IsActive = false;
+        await context.SaveChangesAsync();
         var again = await service.RegisterTransactionAsync(
             amount: 1500m,
             reference: "PAGO-REF-DUP-001",

@@ -393,12 +393,20 @@ public sealed class OpenApiDocumentGenerationTests
             typeof(CustomerThirdPartyAccountsByDocumentController), nameof(CustomerThirdPartyAccountsByDocumentController.Get))
     ];
 
+    private static readonly Sc508PublicContractOperation AccountTypesContractOperation =
+        new("GET", "/catalog-types/account-types", typeof(CatalogTypesController), nameof(CatalogTypesController.GetAccountTypes));
+
+    private static readonly Sc508PublicContractOperation TransactionTypesContractOperation =
+        new("GET", "/catalog-types/transaction-types", typeof(CatalogTypesController), nameof(CatalogTypesController.GetTransactionTypes));
+
     private static readonly (string Method, string Path)[] Qg1Operations =
     [
         .. BaselineQgOperations,
         .. Sc508PublicContractOperations.Select(operation => (operation.Method, operation.Path)),
         .. Phase5PublicContractOperations.Select(operation => (operation.Method, operation.Path)),
-        .. CustomerLookupContractOperations.Select(operation => (operation.Method, operation.Path))
+        .. CustomerLookupContractOperations.Select(operation => (operation.Method, operation.Path)),
+        (AccountTypesContractOperation.Method, AccountTypesContractOperation.Path),
+        (TransactionTypesContractOperation.Method, TransactionTypesContractOperation.Path)
     ];
 
     private static readonly (string Method, string Path)[] Qg2Operations =
@@ -406,7 +414,9 @@ public sealed class OpenApiDocumentGenerationTests
         .. BaselineQgOperations,
         .. Sc508PublicContractOperations.Select(operation => (operation.Method, operation.Path)),
         .. Phase5PublicContractOperations.Select(operation => (operation.Method, operation.Path)),
-        .. CustomerLookupContractOperations.Select(operation => (operation.Method, operation.Path))
+        .. CustomerLookupContractOperations.Select(operation => (operation.Method, operation.Path)),
+        (AccountTypesContractOperation.Method, AccountTypesContractOperation.Path),
+        (TransactionTypesContractOperation.Method, TransactionTypesContractOperation.Path)
     ];
 
     private static readonly Sc508IntentionalExclusionOperation[] Sc508IntentionalExclusionOperations =
@@ -5034,6 +5044,9 @@ public sealed class OpenApiDocumentGenerationTests
             AssertSc508PublicContractQG2(paths, apiDescriptions, operation);
         }
 
+        AssertSc508PublicContractQG2(paths, apiDescriptions, AccountTypesContractOperation);
+        AssertSc508PublicContractQG2(paths, apiDescriptions, TransactionTypesContractOperation);
+
         foreach (var operation in IncomingNachaQg2Operations)
         {
             AssertIncomingNachaQG2(paths, schemas, operation);
@@ -5211,9 +5224,9 @@ public sealed class OpenApiDocumentGenerationTests
 
         BaselineQgOperations.Should().HaveCount(245, "UX3 incorpora el GET contextual del editor de campo al baseline contractual existente");
         BaselineQgOperations.Distinct().Should().HaveCount(245, "el baseline QG no debe contener METHOD + PATH duplicados");
-        Qg1Operations.Should().HaveCount(329, "QG-1 = baseline 245 + SC-508 80 + FASE 5 2 + 2 consultas por documento");
-        Qg1Operations.Distinct().Should().HaveCount(329, "QG-1 final no debe contener METHOD + PATH duplicados");
-        Qg2Operations.Should().HaveCount(329, "QG-2 final debe contener las mismas 329 operaciones que QG-1");
+        Qg1Operations.Should().HaveCount(331, "QG-1 = baseline 245 + SC-508 80 + FASE 5 2 + 2 consultas por documento + 2 catálogos de tipos de cuenta y transacción");
+        Qg1Operations.Distinct().Should().HaveCount(331, "QG-1 final no debe contener METHOD + PATH duplicados");
+        Qg2Operations.Should().HaveCount(331, "QG-2 final debe contener las mismas 331 operaciones que QG-1");
         Qg2Operations.Should().BeEquivalentTo(Qg1Operations, "QG-1 y QG-2 finales deben compartir exactamente el mismo METHOD + PATH set");
         AssertQg2ParameterDocumentation(paths);
         AssertQg2ResponseStatusAudit(paths);
@@ -9404,10 +9417,10 @@ public sealed class OpenApiDocumentGenerationTests
         DocumentationRedirectExclusions.Should().HaveCount(2,
             "los redirects documentales raíz deben permanecer fuera de OpenAPI/QG");
 
-        contractual.Should().HaveCount(329,
-            "QG final = 245 baseline + 80 PUBLIC_CONTRACT SC-508 + 2 operaciones administrativas FASE 5 + 2 consultas por documento");
-        qg2.Should().HaveCount(329,
-            "QG-2 final debe contener las mismas 329 METHOD + PATH que QG-1");
+        contractual.Should().HaveCount(331,
+            "QG final = 245 baseline + 80 PUBLIC_CONTRACT SC-508 + 2 operaciones administrativas FASE 5 + 2 consultas por documento + 2 catálogos de tipos de cuenta y transacción");
+        qg2.Should().HaveCount(331,
+            "QG-2 final debe contener las mismas 331 METHOD + PATH que QG-1");
         qg2.Should().BeEquivalentTo(contractual,
             "QG-1 y QG-2 finales deben ser exactamente el mismo conjunto METHOD + PATH");
 
@@ -9426,7 +9439,7 @@ public sealed class OpenApiDocumentGenerationTests
             .Concat(pending)
             .Concat(visibleIntentionalExclusions)
             .ToHashSet();
-        expectedVisible.Should().HaveCount(410,
+        expectedVisible.Should().HaveCount(412,
             "la superficie visible por ApiExplorer/OpenAPI incluye también las consultas por documento");
 
         var openApiKeys = httpOperations
@@ -9436,9 +9449,9 @@ public sealed class OpenApiDocumentGenerationTests
             .Select(description => (description.HttpMethod!.ToUpperInvariant(), NormalizeApiExplorerPath(description.RelativePath!)))
             .ToHashSet();
 
-        openApiKeys.Should().HaveCount(410,
+        openApiKeys.Should().HaveCount(412,
             "OpenAPI debe incorporar la consulta de clientes por documento");
-        apiExplorerKeys.Should().HaveCount(410,
+        apiExplorerKeys.Should().HaveCount(412,
             "ApiExplorer debe incorporar la consulta de clientes por documento");
         openApiKeys.Should().BeEquivalentTo(apiExplorerKeys,
             "OpenAPI debe reflejar exactamente la superficie visible de ApiExplorer");

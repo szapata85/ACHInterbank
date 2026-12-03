@@ -27,6 +27,8 @@ public class TransactionValidator : ITransactionValidator
 
     public void ValidateRequest(AchTransactionRequestData request, IReadOnlySet<int>? validCompanyEntryDescriptionIds = null)
     {
+        if (!Enum.IsDefined(request.Type)) throw new ArgumentException("El tipo de transacción es obligatorio y debe ser válido.", nameof(request.Type));
+        if (!Enum.IsDefined(request.AccountType)) throw new ArgumentException("El tipo de cuenta es obligatorio y debe ser válido.", nameof(request.AccountType));
         var effectiveType = ResolveEffectiveType(request.Type, request.IsPrenotification);
 
         if (effectiveType == TransactionTypeEnum.Prenotification)

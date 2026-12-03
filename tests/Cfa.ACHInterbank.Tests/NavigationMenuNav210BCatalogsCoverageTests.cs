@@ -20,7 +20,9 @@ public sealed class NavigationMenuNav210BCatalogsCoverageTests
         ("/catalogs/phone-types", "Tipos de teléfono", 60),
         ("/catalogs/email-types", "Tipos de correo", 70),
         ("/catalogs/address-types", "Tipos de dirección", 80),
-        ("/catalogs/transaction-codes", "Códigos de transacción", 90)
+        ("/catalogs/transaction-codes", "Códigos de transacción", 90),
+        ("/catalogs/transaction-types", "Tipos de transacción", 100),
+        ("/catalogs/account-types", "Tipos de cuenta", 110)
     ];
 
     [Fact]
@@ -99,7 +101,7 @@ public sealed class NavigationMenuNav210BCatalogsCoverageTests
             .Where(item => newRoutes.Contains(item.Route))
             .OrderBy(item => item.Order)
             .ToArrayAsync();
-        Assert.Equal(8, newItems.Length);
+        Assert.Equal(ExpectedCatalogChildren.Length - 1, newItems.Length);
 
         foreach (var item in newItems)
         {
@@ -181,6 +183,24 @@ public sealed class NavigationMenuNav210BCatalogsCoverageTests
         var second = await ReadCatalogSnapshotAsync(fixture.Context);
 
         Assert.Equal(first, second);
+    }
+
+    [Fact]
+    public async Task CanonicalSeeder_RepairsMissingOperationalCatalogLinks()
+    {
+        await using var fixture = CreateFixture();
+        await SeedFunctionalNavigationAsync(fixture.Context);
+        var seeder = new NavigationInformationArchitectureSeeder(fixture.Context);
+        await seeder.SeedAsync();
+        var before = await ReadCatalogSnapshotAsync(fixture.Context);
+        var ids = await fixture.Context.MenuItems.Where(x => x.Route == "/catalogs/account-types" || x.Route == "/catalogs/transaction-types").Select(x => x.Id).ToArrayAsync();
+        fixture.Context.MenuItemPermissions.RemoveRange(await fixture.Context.MenuItemPermissions.Where(x => ids.Contains(x.MenuItemId)).ToListAsync());
+        fixture.Context.MenuItemRoles.RemoveRange(await fixture.Context.MenuItemRoles.Where(x => ids.Contains(x.MenuItemId)).ToListAsync());
+        await fixture.Context.SaveChangesAsync();
+        fixture.Context.ChangeTracker.Clear();
+        await seeder.SeedAsync();
+        fixture.Context.ChangeTracker.Clear();
+        Assert.Equal(before, await ReadCatalogSnapshotAsync(fixture.Context));
     }
 
     private static async Task<string[]> ReadCatalogSnapshotAsync(AchDbContext context)

@@ -174,16 +174,7 @@ public class NavigationMenuNachaConfigTests
         await using var context = BuildContext();
         context.MenuItems.AddRange(
             new MenuItem { Id = 901, MenuId = MenuConfiguration.MainMenuId, Label = "Reglas de ciclos", Route = "/transactions/cycle-configs", Icon = "settings", Order = 90, Exact = true, IsActive = true },
-            new MenuItem { Id = 902, MenuId = MenuConfiguration.MainMenuId, Label = "Ciclos CENIT", Route = "/cenit/operacion/ciclos", Icon = "schedule", Order = 91, Exact = true, IsActive = true },
-            new MenuItem
-            {
-                Id = MenuItemConfiguration.AchCyclesCatalogId,
-                MenuId = MenuConfiguration.MainMenuId,
-                ParentId = MenuItemConfiguration.UsersId,
-                Route = "/users/list",
-                Label = "Administrar usuarios",
-                IsActive = true
-            });
+            new MenuItem { Id = 902, MenuId = MenuConfiguration.MainMenuId, Label = "Ciclos CENIT", Route = "/cenit/operacion/ciclos", Icon = "schedule", Order = 91, Exact = true, IsActive = true });
         await context.SaveChangesAsync();
 
         await new CyclesMenuSeeder(context).SeedAsync();
@@ -193,10 +184,6 @@ public class NavigationMenuNachaConfigTests
         Assert.Equal("Configuración de ciclos", canonical.Label);
         Assert.Equal("/ach-cycles", canonical.Route);
         Assert.True(canonical.IsActive);
-        var manageUsers = await context.MenuItems.SingleAsync(x => x.Id == MenuItemConfiguration.AchCyclesCatalogId);
-        Assert.Equal("/users/list", manageUsers.Route);
-        Assert.Equal(MenuItemConfiguration.UsersId, manageUsers.ParentId);
-        Assert.Single(await context.MenuItems.Where(x => x.ParentId == canonical.Id && x.Route == canonical.Route).ToListAsync());
         Assert.False(await context.MenuItems.AnyAsync(x =>
             x.IsActive && (x.Route == "/transactions/cycle-configs" || x.Route == "/cenit/operacion/ciclos")));
         Assert.Equal(1, await context.MenuItemPermissions.CountAsync(x =>

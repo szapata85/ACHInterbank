@@ -22,7 +22,6 @@
 **/secrets.dev.yaml
 **/values.dev.yaml
 _ci_artifacts
-.runtime
 artifacts
 database
 docs

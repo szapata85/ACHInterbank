@@ -169,6 +169,7 @@ public sealed class AchBulkTransactionService : IAchBulkTransactionService
                         }
 
                         _transactionValidator.ValidateRequest(record.Data, activeCompanyEntryDescriptionIds);
+                        await OperationalCatalogAdmission.EnsureOriginAsync(_context, record.Data.Type, record.Data.AccountType, record.Data.IsPrenotification, ct);
                         if (_catalogService is not null)
                         {
                             // Legacy catalog lookup is retained for compatibility/observability only.
@@ -230,6 +231,8 @@ public sealed class AchBulkTransactionService : IAchBulkTransactionService
                                 _context.ChangeTracker.Clear();
                                 ct.ThrowIfCancellationRequested();
                                 customerCache = await BuildCustomerCacheAsync(normalizedItems, ct);
+                                // Rolling back a savepoint can release PostgreSQL row locks. Re-admit before retrying.
+                                await OperationalCatalogAdmission.EnsureOriginAsync(_context, record.Data.Type, record.Data.AccountType, record.Data.IsPrenotification, ct);
                             }
                         }
 

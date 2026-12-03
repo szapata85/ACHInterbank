@@ -1,5 +1,7 @@
+using Cfa.ACHInterbank.Domain.Entities.Transactions.Enums;
 using Cfa.ACHInterbank.Application.ACH.Interfaces.Repositories;
 using Cfa.ACHInterbank.Application.ACH.Models;
+using Cfa.ACHInterbank.Application.ACH.Services;
 using Cfa.ACHInterbank.Domain.Models.ACH;
 using Cfa.ACHInterbank.Domain.Models.Configurations;
 using Cfa.ACHInterbank.Persistence.DataBase;
@@ -21,6 +23,10 @@ public class CatalogTypesRepository : ICatalogTypesRepository
     {
         return key switch
         {
+            CatalogTypeKey.TransactionTypes => await _context.TransactionTypes.AsNoTracking().OrderBy(x => x.Code)
+                .Select(x => new CatalogTypeItemDto { Code = x.Code, Name = x.Name, Description = x.Description, IsActive = x.IsActive }).ToListAsync(ct),
+            CatalogTypeKey.AccountTypes => await _context.AccountTypes.AsNoTracking().OrderBy(x => x.Code)
+                .Select(x => new CatalogTypeItemDto { Code = x.Code, Name = x.Name, Description = x.Description, IsActive = x.IsActive }).ToListAsync(ct),
             CatalogTypeKey.DocumentTypes => await _context.DocumentTypes.AsNoTracking().OrderBy(x => x.Code)
                 .Select(x => new CatalogTypeItemDto { Code = x.Code, Name = x.Name, Description = x.Description }).ToListAsync(ct),
             CatalogTypeKey.GenderTypes => await _context.GenderTypes.AsNoTracking().OrderBy(x => x.Code)
@@ -42,6 +48,8 @@ public class CatalogTypesRepository : ICatalogTypesRepository
     public async Task<bool> ExistsAsync(CatalogTypeKey key, string code, CancellationToken ct = default)
         => key switch
         {
+            CatalogTypeKey.TransactionTypes => await _context.TransactionTypes.AnyAsync(x => x.Code == code, ct),
+            CatalogTypeKey.AccountTypes => await _context.AccountTypes.AnyAsync(x => x.Code == code, ct),
             CatalogTypeKey.DocumentTypes => await _context.DocumentTypes.AnyAsync(x => x.Code == code, ct),
             CatalogTypeKey.GenderTypes => await _context.GenderTypes.AnyAsync(x => x.Code == code, ct),
             CatalogTypeKey.PersonTypes => await _context.PersonTypes.AnyAsync(x => x.Code == code, ct),
@@ -56,6 +64,12 @@ public class CatalogTypesRepository : ICatalogTypesRepository
     {
         switch (key)
         {
+            case CatalogTypeKey.TransactionTypes:
+                _context.TransactionTypes.Add(new TransactionTypeCatalog { Code = code, Name = name, Description = description });
+                break;
+            case CatalogTypeKey.AccountTypes:
+                _context.AccountTypes.Add(new AccountTypeCatalog { Code = code, Name = name, Description = description });
+                break;
             case CatalogTypeKey.DocumentTypes:
                 _context.DocumentTypes.Add(new DocumentTypeCatalog { Code = code, Name = name, Description = description });
                 break;
@@ -86,6 +100,20 @@ public class CatalogTypesRepository : ICatalogTypesRepository
     {
         switch (key)
         {
+            case CatalogTypeKey.TransactionTypes:
+                await OperationalCatalogLocks.TransactionAsync(_context, code, true, ct);
+                var transactionType = await _context.TransactionTypes.FirstOrDefaultAsync(x => x.Code == code, ct);
+                if (transactionType is null) return false;
+                transactionType.Name = name;
+                transactionType.Description = description;
+                return true;
+            case CatalogTypeKey.AccountTypes:
+                await OperationalCatalogLocks.AccountAsync(_context, code, true, ct);
+                var accountType = await _context.AccountTypes.FirstOrDefaultAsync(x => x.Code == code, ct);
+                if (accountType is null) return false;
+                accountType.Name = name;
+                accountType.Description = description;
+                return true;
             case CatalogTypeKey.DocumentTypes:
                 var document = await _context.DocumentTypes.FirstOrDefaultAsync(x => x.Code == code, ct);
                 if (document is null) return false;
@@ -137,6 +165,9 @@ public class CatalogTypesRepository : ICatalogTypesRepository
     {
         switch (key)
         {
+            case CatalogTypeKey.TransactionTypes:
+            case CatalogTypeKey.AccountTypes:
+                return await SetOperationalStatusAsync(key, code, false, ct);
             case CatalogTypeKey.DocumentTypes:
                 var document = await _context.DocumentTypes.FirstOrDefaultAsync(x => x.Code == code, ct);
                 if (document is null) return false;
@@ -175,5 +206,44 @@ public class CatalogTypesRepository : ICatalogTypesRepository
             default:
                 return false;
         }
+    }
+
+    // Operational identifiers are never physically removed. Historical references stay valid.
+    public async Task<bool> SetOperationalStatusAsync(CatalogTypeKey key, string code, bool isActive, CancellationToken ct = default)
+    {
+        if (key == CatalogTypeKey.TransactionTypes)
+        {
+            await OperationalCatalogLocks.TransactionAsync(_context, code, true, ct);
+            var row = await _context.TransactionTypes.SingleOrDefaultAsync(x => x.Code == code, ct);
+            if (row is null) return false;
+            if (!isActive && row.IsActive)
+            {
+                var type = (TransactionTypeEnum)int.Parse(code, System.Globalization.CultureInfo.InvariantCulture);
+                var policyName = type.ToString();
+                if (await _context.CfaOperationalTransactionRestrictions.AnyAsync(x => x.IsActive && x.TransactionType == type, ct)
+                    || await _context.AchTransactionTypePolicies.AnyAsync(x => x.IsActive && x.TransactionType == policyName, ct)
+                    || await _context.ClearingHouseTransactionRules.AnyAsync(x => x.IsActive && x.TransactionType == type, ct))
+                    throw new CatalogConflictException("No se puede desactivar un tipo de transacción utilizado en políticas o restricciones activas.");
+            }
+            row.IsActive = isActive;
+            return true;
+        }
+        if (key == CatalogTypeKey.AccountTypes)
+        {
+            await OperationalCatalogLocks.AccountAsync(_context, code, true, ct);
+            var row = await _context.AccountTypes.SingleOrDefaultAsync(x => x.Code == code, ct);
+            if (row is null) return false;
+            if (!isActive && row.IsActive)
+            {
+                var type = (AccountTypeEnum)int.Parse(code, System.Globalization.CultureInfo.InvariantCulture);
+                var restrictions = await _context.CfaOperationalTransactionRestrictions.AsNoTracking()
+                    .Where(x => x.IsActive).Select(x => x.AllowedAccountTypes).ToListAsync(ct);
+                if (restrictions.Any(types => types?.Contains(type) == true))
+                    throw new CatalogConflictException("No se puede desactivar un tipo de cuenta utilizado en restricciones operativas activas.");
+            }
+            row.IsActive = isActive;
+            return true;
+        }
+        throw new ArgumentException("El catálogo no admite baja lógica.");
     }
 }

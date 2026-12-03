@@ -141,6 +141,32 @@ const routes: Routes = [
     }
   },
   {
+    path: 'account-types',
+    loadComponent: () =>
+      import('./components/catalog-types-admin.component').then((m) => m.CatalogTypesAdminComponent),
+    canActivate: [permissionGuard],
+    data: {
+      permissions: ['CanManageAch'],
+      breadcrumb: 'Tipos de cuenta',
+      title: 'Tipos de cuenta',
+      subtitle: 'Administra los tipos de cuenta (códigos 1 a 3). No modifica las reglas de procesamiento ACH.',
+      catalogType: 'account-types'
+    }
+  },
+  {
+    path: 'transaction-types',
+    loadComponent: () =>
+      import('./components/catalog-types-admin.component').then((m) => m.CatalogTypesAdminComponent),
+    canActivate: [permissionGuard],
+    data: {
+      permissions: ['CanManageAch'],
+      breadcrumb: 'Tipos de transacción',
+      title: 'Tipos de transacción',
+      subtitle: 'Administra los tipos internos de transacción (códigos 1 a 5). No modifica las reglas de originación.',
+      catalogType: 'transaction-types'
+    }
+  },
+  {
     path: 'transaction-codes',
     loadComponent: () =>
       import('./components/catalog-types-admin.component').then((m) => m.CatalogTypesAdminComponent),

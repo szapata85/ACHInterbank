@@ -1,3 +1,4 @@
+import { AccountTypesCatalogService } from '../../../core/services/account-types-catalog.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { FormBuilder, Validators } from '@angular/forms';
@@ -27,7 +28,6 @@ import {
   ThirdPartyTransactionNature
 } from './third-party-administration.models';
 import {
-  accountTypeLabel,
   administrativeStatusLabel,
   administrativeStatusTone,
   attemptStatusLabel,
@@ -40,6 +40,7 @@ import {
 @Component({
   selector: 'app-third-party-admin-detail',
   standalone: true,
+  providers: [AccountTypesCatalogService],
   imports: [SharedModule, RouterModule, MatDialogModule],
   templateUrl: './third-party-admin-detail.component.html',
   styleUrls: ['./third-party-admin-detail.component.scss'],
@@ -58,13 +59,13 @@ export class ThirdPartyAdminDetailComponent implements OnInit {
   private readonly notifications = inject(NotificationService);
   private readonly dialog = inject(MatDialog);
   private readonly cdr = inject(ChangeDetectorRef);
+  readonly accountCatalog = inject(AccountTypesCatalogService);
 
   readonly ThirdPartyAdministrativeStatus = ThirdPartyAdministrativeStatus;
-  readonly ThirdPartyAccountType = ThirdPartyAccountType;
   readonly ThirdPartyTransactionNature = ThirdPartyTransactionNature;
   readonly administrativeStatusLabel = administrativeStatusLabel;
   readonly administrativeStatusTone = administrativeStatusTone;
-  readonly accountTypeLabel = accountTypeLabel;
+  readonly accountTypeLabel = (type: ThirdPartyAccountType): string => this.accountCatalog.label(type);
   readonly validationStatusLabel = validationStatusLabel;
   readonly validationStatusTone = validationStatusTone;
   readonly transactionNatureLabel = transactionNatureLabel;
@@ -139,6 +140,7 @@ export class ThirdPartyAdminDetailComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    this.accountCatalog.load();
     this.customerId = Number(this.route.snapshot.paramMap.get('id'));
     this.thirdPartyId = Number(this.route.snapshot.paramMap.get('thirdPartyId'));
     if (!Number.isFinite(this.customerId) || !Number.isFinite(this.thirdPartyId) || this.customerId <= 0 || this.thirdPartyId <= 0) {
@@ -256,7 +258,7 @@ export class ThirdPartyAdminDetailComponent implements OnInit {
   }
 
   createAccount(): void {
-    if (!this.canManage || this.saving || this.accountCreateForm.invalid) {
+    if (!this.canManage || this.saving || this.accountCreateForm.invalid || !this.accountCatalog.contains(this.accountCreateForm.controls.accountType.value)) {
       this.accountCreateForm.markAllAsTouched();
       return;
     }

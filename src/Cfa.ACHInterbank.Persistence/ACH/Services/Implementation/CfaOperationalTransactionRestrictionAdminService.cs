@@ -92,9 +92,14 @@ public sealed class CfaOperationalTransactionRestrictionAdminService(AchDbContex
         return entity is null ? null : Map(entity);
     }
 
-    public async Task<CfaOperationalTransactionRestrictionDto> CreateAsync(
+    public Task<CfaOperationalTransactionRestrictionDto> CreateAsync(
         CreateCfaOperationalTransactionRestrictionRequest request,
         CancellationToken ct = default)
+        => CatalogWriteTransaction.RunAsync(context, () => CreateCoreAsync(request, ct), ct);
+
+    private async Task<CfaOperationalTransactionRestrictionDto> CreateCoreAsync(
+        CreateCfaOperationalTransactionRestrictionRequest request,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         ValidateValues(
@@ -106,6 +111,7 @@ public sealed class CfaOperationalTransactionRestrictionAdminService(AchDbContex
             request.EffectiveFrom,
             request.EffectiveTo);
 
+        if (request.IsActive) await EnsureCatalogAsync(request.TransactionType, request.AllowedAccountTypes, ct);
         var scope = await ResolveScopeAsync(request.ClearingHouseCode, request.ClearingHouseCycleConfigId, ct);
         var entity = new CfaOperationalTransactionRestriction
         {
@@ -127,10 +133,16 @@ public sealed class CfaOperationalTransactionRestrictionAdminService(AchDbContex
         return await GetRequiredAsync(entity.Id, ct);
     }
 
-    public async Task<CfaOperationalTransactionRestrictionDto?> UpdateAsync(
+    public Task<CfaOperationalTransactionRestrictionDto?> UpdateAsync(
         int id,
         UpdateCfaOperationalTransactionRestrictionRequest request,
         CancellationToken ct = default)
+        => CatalogWriteTransaction.RunAsync(context, () => UpdateCoreAsync(id, request, ct), ct);
+
+    private async Task<CfaOperationalTransactionRestrictionDto?> UpdateCoreAsync(
+        int id,
+        UpdateCfaOperationalTransactionRestrictionRequest request,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         ValidateValues(
@@ -150,6 +162,7 @@ public sealed class CfaOperationalTransactionRestrictionAdminService(AchDbContex
         }
 
         EnsureExpectedRowVersion(entity, request.ExpectedRowVersion);
+        if (request.IsActive) await EnsureCatalogAsync(request.TransactionType, request.AllowedAccountTypes, ct);
         var scope = await ResolveScopeAsync(request.ClearingHouseCode, request.ClearingHouseCycleConfigId, ct);
 
         entity.ClearingHouseId = scope.DirectClearingHouseId;
@@ -168,11 +181,18 @@ public sealed class CfaOperationalTransactionRestrictionAdminService(AchDbContex
         return await GetRequiredAsync(entity.Id, ct);
     }
 
-    public async Task<CfaOperationalTransactionRestrictionDto?> SetActiveAsync(
+    public Task<CfaOperationalTransactionRestrictionDto?> SetActiveAsync(
         int id,
         bool isActive,
         ChangeCfaOperationalTransactionRestrictionStatusRequest request,
         CancellationToken ct = default)
+        => CatalogWriteTransaction.RunAsync(context, () => SetActiveCoreAsync(id, isActive, request, ct), ct);
+
+    private async Task<CfaOperationalTransactionRestrictionDto?> SetActiveCoreAsync(
+        int id,
+        bool isActive,
+        ChangeCfaOperationalTransactionRestrictionStatusRequest request,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         var entity = await context.CfaOperationalTransactionRestrictions
@@ -186,6 +206,7 @@ public sealed class CfaOperationalTransactionRestrictionAdminService(AchDbContex
         var effectiveTo = request.EffectiveTo ?? entity.EffectiveTo;
         ValidateEffectiveRange(entity.EffectiveFrom, effectiveTo);
 
+        if (isActive) await EnsureCatalogAsync(entity.TransactionType, entity.AllowedAccountTypes, ct);
         entity.IsActive = isActive;
         if (request.EffectiveTo.HasValue)
         {
@@ -194,6 +215,18 @@ public sealed class CfaOperationalTransactionRestrictionAdminService(AchDbContex
 
         await SaveWithConcurrencyHandlingAsync(entity, ct);
         return await GetRequiredAsync(entity.Id, ct);
+    }
+
+    private async Task EnsureCatalogAsync(TransactionTypeEnum? type, IEnumerable<AccountTypeEnum>? accounts, CancellationToken ct)
+    {
+        try
+        {
+            if (type.HasValue) await OperationalCatalogAdmission.EnsureTransactionAsync(context, type.Value, ct);
+            if (accounts is not null)
+                foreach (var account in accounts.Distinct().OrderBy(x => (int)x)) await OperationalCatalogAdmission.EnsureAccountAsync(context, account, ct);
+        }
+        catch (ArgumentException ex)
+        { throw new CfaOperationalTransactionRestrictionValidationException(ex.Message); }
     }
 
     private IQueryable<CfaOperationalTransactionRestriction> BaseQuery()

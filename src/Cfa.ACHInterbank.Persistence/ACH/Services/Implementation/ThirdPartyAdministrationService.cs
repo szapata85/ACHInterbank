@@ -233,11 +233,12 @@ public sealed class ThirdPartyAdministrationService : IThirdPartyAdministrationS
         return await GetThirdPartyAsync(customerId, thirdPartyId, ct);
     }
 
-    public async Task<ThirdPartyCommandResult<ThirdPartyAccountReadDto>?> CreateAccountAsync(
-        int customerId,
-        long thirdPartyId,
-        CreateThirdPartyAccountCommand command,
-        CancellationToken ct = default)
+    public Task<ThirdPartyCommandResult<ThirdPartyAccountReadDto>?> CreateAccountAsync(
+        int customerId, long thirdPartyId, CreateThirdPartyAccountCommand command, CancellationToken ct = default)
+        => CatalogWriteTransaction.RunAsync(_context, () => CreateAccountCoreAsync(customerId, thirdPartyId, command, ct), ct);
+
+    private async Task<ThirdPartyCommandResult<ThirdPartyAccountReadDto>?> CreateAccountCoreAsync(
+        int customerId, long thirdPartyId, CreateThirdPartyAccountCommand command, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
         var thirdParty = await GetOwnedThirdPartyIdentityAsync(customerId, thirdPartyId, ct);
@@ -256,6 +257,7 @@ public sealed class ThirdPartyAdministrationService : IThirdPartyAdministrationS
             throw new ArgumentOutOfRangeException(nameof(command.AccountType));
         }
 
+        await OperationalCatalogAdmission.EnsureAccountAsync(_context, command.AccountType, ct);
         var ensured = await _onboardingService.EnsureAccountAsync(new ThirdPartyOnboardingRequest(
             customerId,
             thirdParty.DocumentType,

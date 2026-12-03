@@ -111,6 +111,8 @@ public sealed class NavigationInformationArchitectureSeeder(AchDbContext context
     private const string PhoneTypesRoute = "/catalogs/phone-types";
     private const string EmailTypesRoute = "/catalogs/email-types";
     private const string AddressTypesRoute = "/catalogs/address-types";
+    private const string AccountTypesRoute = "/catalogs/account-types";
+    private const string TransactionTypesRoute = "/catalogs/transaction-types";
     private const string TransactionCodesRoute = "/catalogs/transaction-codes";
     private const string LegacyClearingHouseSpecialDatesRoute = "/catalogs/clearing-house-special-dates";
     private const string ConnectionsRoute = "/integraciones";
@@ -826,10 +828,13 @@ public sealed class NavigationInformationArchitectureSeeder(AchDbContext context
             (PhoneTypesRoute, "Tipos de teléfono", 60, "call"),
             (EmailTypesRoute, "Tipos de correo", 70, "mail"),
             (AddressTypesRoute, "Tipos de dirección", 80, "location_on"),
-            (TransactionCodesRoute, "Códigos de transacción", 90, "swap_horiz")
+            (TransactionCodesRoute, "Códigos de transacción", 90, "swap_horiz"),
+            (TransactionTypesRoute, "Tipos de transacción", 100, "category"),
+            (AccountTypesRoute, "Tipos de cuenta", 110, "account_balance_wallet")
         ];
 
         var createdItems = new List<MenuItem>();
+        var operationalItems = new List<MenuItem>();
         foreach (var definition in definitions)
         {
             var (item, created) = await UpsertWithCreationStateAsync(
@@ -840,10 +845,10 @@ public sealed class NavigationInformationArchitectureSeeder(AchDbContext context
                 definition.Icon,
                 exact: true);
 
-            if (created)
-            {
+            if (definition.Route == AccountTypesRoute || definition.Route == TransactionTypesRoute)
+                operationalItems.Add(item);
+            else if (created)
                 createdItems.Add(item);
-            }
         }
 
         // The legacy catalog route is an Angular redirect into the clearing-house context and
@@ -859,6 +864,9 @@ public sealed class NavigationInformationArchitectureSeeder(AchDbContext context
         // Save new MenuItems first so database-generated IDs are available for their
         // authorization links. No existing authorization association is rewritten.
         await context.SaveChangesAsync();
+
+        foreach (var item in operationalItems)
+            await EnsureCatalogAuthorizationAsync(item.Id);
 
         foreach (var item in createdItems)
         {
@@ -1041,6 +1049,16 @@ public sealed class NavigationInformationArchitectureSeeder(AchDbContext context
         item.IsActive = true;
 
         return (item, created);
+    }
+
+    private async Task EnsureCatalogAuthorizationAsync(int menuItemId)
+    {
+        var permission = PermissionConfiguration.ManageAchPermissionId;
+        if (!await context.MenuItemPermissions.AnyAsync(x => x.MenuItemId == menuItemId && x.PermissionId == permission))
+            context.MenuItemPermissions.Add(new MenuItemPermission { MenuItemId = menuItemId, PermissionId = permission });
+        foreach (var role in new[] { RoleConfiguration.AdminRoleId, RoleConfiguration.OperatorRoleId })
+            if (!await context.MenuItemRoles.AnyAsync(x => x.MenuItemId == menuItemId && x.RoleId == role))
+                context.MenuItemRoles.Add(new MenuItemRole { MenuItemId = menuItemId, RoleId = role });
     }
 
     private void AddAuthorization(int menuItemId, Guid permissionId)

@@ -61,6 +61,25 @@ public class AchBulkTransactionServiceTests
     }
 
     [Fact]
+    public async Task RegisterBulkAsync_RejectsInactiveCatalogTypeWithoutRejectingValidItem()
+    {
+        using var connection = CreateOpenConnection();
+        using var context = CreateContext(connection);
+        var descriptionId = SeedCatalog(context);
+        var account = await context.AccountTypes.SingleAsync(x => x.Code == "2");
+        account.IsActive = false;
+        await context.SaveChangesAsync();
+        var request = BuildRequest("CATALOG-BULK", 2, descriptionId);
+        request.Transactions[0].AccountType = AccountTypeEnum.Savings;
+        var service = CreateService(context, descriptionId);
+        var result = await service.RegisterBulkAsync(request);
+        Assert.Equal(1, result.TotalFailed);
+        Assert.Equal(1, result.TotalSucceeded);
+        Assert.Contains(result.ItemResults, item => !item.Succeeded && item.ErrorCode == "ITEM_VALIDATION_FAILED");
+        Assert.Equal(1, await context.AchTransactions.CountAsync());
+    }
+
+    [Fact]
     public async Task RegisterBulkAsync_ReturnsPartialSuccess_WhenOneItemFailsValidation()
     {
         using var connection = CreateOpenConnection();

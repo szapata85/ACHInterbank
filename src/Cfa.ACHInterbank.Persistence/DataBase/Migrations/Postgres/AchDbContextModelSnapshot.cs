@@ -2729,6 +2729,50 @@ namespace Cfa.ACHInterbank.Persistence.DataBase.Migrations.Postgres
                         });
                 });
 
+            modelBuilder.Entity("Cfa.ACHInterbank.Domain.Models.ACH.AccountTypeCatalog", b =>
+                {
+                    b.Property<string>("Code")
+                        .HasMaxLength(5)
+                        .HasColumnType("character varying(5)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<bool>("IsActive")
+                        .IsConcurrencyToken()
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Code");
+
+                    b.ToTable("AccountTypes", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Code = "1",
+                            IsActive = true,
+                            Name = "Cuenta corriente"
+                        },
+                        new
+                        {
+                            Code = "2",
+                            IsActive = true,
+                            Name = "Cuenta de ahorros"
+                        },
+                        new
+                        {
+                            Code = "3",
+                            IsActive = true,
+                            Name = "Depósito electrónico"
+                        });
+                });
+
             modelBuilder.Entity("Cfa.ACHInterbank.Domain.Models.ACH.AchBatch", b =>
                 {
                     b.Property<int>("Id")
@@ -12883,6 +12927,62 @@ namespace Cfa.ACHInterbank.Persistence.DataBase.Migrations.Postgres
                             Code = "57",
                             Description = "Prenotificación débito a depósitos electrónicos.",
                             Name = "Prenotificación débito depósitos electrónicos"
+                        });
+                });
+
+            modelBuilder.Entity("Cfa.ACHInterbank.Domain.Models.ACH.TransactionTypeCatalog", b =>
+                {
+                    b.Property<string>("Code")
+                        .HasMaxLength(5)
+                        .HasColumnType("character varying(5)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<bool>("IsActive")
+                        .IsConcurrencyToken()
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Code");
+
+                    b.ToTable("TransactionTypes", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Code = "1",
+                            IsActive = true,
+                            Name = "Crédito"
+                        },
+                        new
+                        {
+                            Code = "2",
+                            IsActive = true,
+                            Name = "Débito"
+                        },
+                        new
+                        {
+                            Code = "3",
+                            IsActive = true,
+                            Name = "Prenotificación"
+                        },
+                        new
+                        {
+                            Code = "4",
+                            IsActive = true,
+                            Name = "Reversión"
+                        },
+                        new
+                        {
+                            Code = "5",
+                            IsActive = true,
+                            Name = "Devolución"
                         });
                 });
 

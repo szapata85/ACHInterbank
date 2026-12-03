@@ -153,6 +153,14 @@ public static class DependencyInjectionService
             options.AddPolicy("AdminOnly", policy => policy.RequireRole("Admin"));
             options.AddPolicy("CanManageAch", policy => policy.RequireClaim("permission", "CanManageAch"));
             options.AddPolicy("CanReadAch", policy => policy.RequireClaim("permission", "CanReadAch"));
+            options.AddPolicy("CanReadTransactionTypes", policy => policy.RequireClaim("permission",
+                "CanReadAch", "CanManageAch", FineGrainedPermissions.Transactions.Read,
+                FineGrainedPermissions.Transactions.Create, FineGrainedPermissions.OperationalRestrictions.Read,
+                FineGrainedPermissions.OperationalRestrictions.Manage));
+            options.AddPolicy("CanReadAccountTypes", policy => policy.RequireClaim("permission",
+                "CanReadAch", "CanManageAch", FineGrainedPermissions.Transactions.Read,
+                FineGrainedPermissions.Transactions.Create, FineGrainedPermissions.OperationalRestrictions.Read,
+                FineGrainedPermissions.OperationalRestrictions.Manage));
 
             options.AddPolicy(FineGrainedPermissions.CanGenerateNacha,
                 policy => policy.RequireAssertion(ctx =>

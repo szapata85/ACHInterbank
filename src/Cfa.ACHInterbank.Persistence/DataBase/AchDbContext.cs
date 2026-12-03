@@ -83,6 +83,8 @@ public class AchDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<DocumentTypeCatalog> DocumentTypes { get; set; }
     public DbSet<GenderCatalog> GenderTypes { get; set; }
     public DbSet<PersonTypeCatalog> PersonTypes { get; set; }
+    public DbSet<AccountTypeCatalog> AccountTypes => Set<AccountTypeCatalog>();
+    public DbSet<TransactionTypeCatalog> TransactionTypes => Set<TransactionTypeCatalog>();
     public DbSet<PhoneTypeCatalog> PhoneTypes { get; set; }
     public DbSet<EmailTypeCatalog> EmailTypes { get; set; }
     public DbSet<AddressTypeCatalog> AddressTypes { get; set; }

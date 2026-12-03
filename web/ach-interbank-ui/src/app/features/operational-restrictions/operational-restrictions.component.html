@@ -24,6 +24,10 @@
     </div>
   </mat-card>
 
+          <div *ngIf="accountCatalog.loading()" role="status">Cargando tipos de cuenta…</div>
+          <div *ngIf="accountCatalog.error()" role="alert">{{ accountCatalog.error() }}
+            <button type="button" (click)="accountCatalog.load()">Reintentar</button>
+          </div>
   <mat-card class="filters-card">
     <mat-card-header>
       <mat-card-title>Filtros</mat-card-title>
@@ -59,11 +63,7 @@
           <mat-label>Tipo de transacción</mat-label>
           <mat-select formControlName="transactionType" aria-label="Filtrar por tipo de transacción">
             <mat-option [value]="null">Todos</mat-option>
-            <mat-option [value]="transactionTypes.Credit">Crédito</mat-option>
-            <mat-option [value]="transactionTypes.Debit">Débito</mat-option>
-            <mat-option [value]="transactionTypes.Prenotification">Prenotificación</mat-option>
-            <mat-option [value]="transactionTypes.Reversal">Reverso</mat-option>
-            <mat-option [value]="transactionTypes.Return">Devolución</mat-option>
+            <mat-option *ngFor="let option of transactionCatalog.options()" [value]="option.code">{{ option.name }}{{ option.isActive === false ? ' (inactivo)' : '' }}</mat-option>
           </mat-select>
         </mat-form-field>
 
@@ -235,6 +235,7 @@
     <h2 mat-dialog-title><mat-icon aria-hidden="true">tune</mat-icon>{{ editing ? 'Editar restricción operacional CFA' : 'Nueva restricción operacional CFA' }}</h2>
     <mat-dialog-content>
       <p class="dialog-intro">Configura una restricción interna CFA. La regulación de la cámara no se modifica desde esta pantalla.</p>
+      <p *ngIf="transactionCatalog.error() || !canSaveTransactionType()" role="alert">{{ transactionCatalog.error() || 'El tipo de transacción no está disponible.' }} <button mat-button type="button" (click)="transactionCatalog.load()">Reintentar</button></p>
       <form [formGroup]="form" id="restriction-editor-form" class="editor-form" (ngSubmit)="save()">
         <section class="editor-section">
           <h3>Ámbito</h3>
@@ -284,11 +285,7 @@
             <mat-label>Tipo de transacción</mat-label>
             <mat-select formControlName="transactionType" aria-label="Tipo de transacción de la restricción">
               <mat-option [value]="null">Cualquier tipo</mat-option>
-              <mat-option [value]="transactionTypes.Credit">Crédito</mat-option>
-              <mat-option [value]="transactionTypes.Debit">Débito</mat-option>
-              <mat-option [value]="transactionTypes.Prenotification">Prenotificación</mat-option>
-              <mat-option [value]="transactionTypes.Reversal">Reverso</mat-option>
-              <mat-option [value]="transactionTypes.Return">Devolución</mat-option>
+              <mat-option *ngFor="let option of transactionCatalog.activeOptions()" [value]="option.code">{{ option.name }}</mat-option>
             </mat-select>
           </mat-form-field>
 
@@ -331,6 +328,11 @@
 
         <section class="editor-section editor-section--accounts">
           <h3>AllowedAccountTypes</h3>
+          <div *ngIf="accountCatalog.loading()" role="status">Cargando tipos de cuenta…</div>
+          <div *ngIf="accountCatalog.error()" role="alert">{{ accountCatalog.error() }}
+            <button type="button" (click)="accountCatalog.load()">Reintentar</button>
+          </div>
+
           <mat-form-field appearance="outline">
             <mat-label>Tratamiento de tipos de cuenta</mat-label>
             <mat-select formControlName="accountTypesMode" aria-label="Tratamiento de tipos de cuenta permitidos">
@@ -341,11 +343,10 @@
           </mat-form-field>
 
           <div *ngIf="form.controls.accountTypesMode.value === 'explicit'" class="account-checks" role="group" aria-label="Tipos de cuenta permitidos">
-            <mat-checkbox formControlName="checking">Corriente</mat-checkbox>
-            <mat-checkbox formControlName="savings">Ahorros</mat-checkbox>
-            <mat-checkbox formControlName="electronicDeposits">Depósito electrónico</mat-checkbox>
+            <mat-checkbox *ngFor="let option of accountCatalog.activeOptions()" [formControlName]="accountControlNames[option.code]">{{ option.name }}</mat-checkbox>
           </div>
-          <p *ngIf="form.controls.accountTypesMode.value === 'explicit' && selectedAccountTypes().length === 0" class="deny-warning" role="alert">
+          <p *ngIf="accountCatalog.ready() && !canSaveAccountTypes()" role="alert">La restricción contiene tipos de cuenta que ya no están en el catálogo. Recarga los datos o restablece los tipos en administración antes de guardar.</p>
+          <p *ngIf="accountCatalog.ready() && canSaveAccountTypes() && form.controls.accountTypesMode.value === 'explicit' && selectedAccountTypes().length === 0" class="deny-warning" role="alert">
             <mat-icon>block</mat-icon>Allowlist vacía: esta restricción producirá DENY para cualquier tipo de cuenta dentro de su ámbito.
           </p>
         </section>
@@ -377,7 +378,7 @@
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <button mat-button type="button" [mat-dialog-close]="false" [disabled]="saving">Cancelar</button>
-      <button mat-flat-button color="primary" type="submit" form="restriction-editor-form" [disabled]="form.invalid || saving || !canManage">
+      <button mat-flat-button color="primary" type="submit" form="restriction-editor-form" [disabled]="form.invalid || saving || !canManage || !canSaveAccountTypes() || !canSaveTransactionType()">
         <mat-spinner *ngIf="saving" diameter="20"></mat-spinner>
         <mat-icon *ngIf="!saving">save</mat-icon>{{ saving ? 'Guardando…' : 'Guardar' }}
       </button>

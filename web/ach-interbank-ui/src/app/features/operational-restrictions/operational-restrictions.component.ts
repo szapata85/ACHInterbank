@@ -1,3 +1,5 @@
+import { TransactionTypesCatalogService } from '../../core/services/transaction-types-catalog.service';
+import { AccountTypesCatalogService } from '../../core/services/account-types-catalog.service';
 import { CommonModule } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -92,6 +94,7 @@ type EditorForm = FormGroup<{
 @Component({
   selector: 'app-operational-restrictions',
   standalone: true,
+  providers: [AccountTypesCatalogService, TransactionTypesCatalogService],
   imports: [
     CommonModule,
     ReactiveFormsModule,
@@ -137,12 +140,18 @@ export class OperationalRestrictionsComponent implements OnInit {
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
   private readonly cdr = inject(ChangeDetectorRef);
+  readonly accountCatalog = inject(AccountTypesCatalogService);
+  readonly transactionCatalog = inject(TransactionTypesCatalogService);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly canRead = this.auth.hasPermission(['OperationalRestrictions.Read', 'OperationalRestrictions.Manage']);
   readonly canManage = this.auth.hasPermission('OperationalRestrictions.Manage');
   readonly transactionTypes = TransactionTypeEnum;
-  readonly accountTypes = AccountTypeEnum;
+  readonly accountControlNames: Record<AccountTypeEnum, 'checking' | 'savings' | 'electronicDeposits'> = {
+    [AccountTypeEnum.Checking]: 'checking',
+    [AccountTypeEnum.Savings]: 'savings',
+    [AccountTypeEnum.ElectronicDeposits]: 'electronicDeposits'
+  };
   readonly displayedColumns = ['scope', 'transaction', 'limits', 'accounts', 'validity', 'state', 'updated', 'actions'];
   readonly dataSource = new MatTableDataSource<CfaOperationalTransactionRestriction>([]);
 
@@ -206,6 +215,8 @@ export class OperationalRestrictionsComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    this.accountCatalog.load();
+    this.transactionCatalog.load();
     this.loadLookupsAndRows();
   }
 
@@ -221,6 +232,7 @@ export class OperationalRestrictionsComponent implements OnInit {
   }
 
   get accountsHelp(): string {
+    if (!this.accountCatalog.ready()) return 'Catálogo de tipos de cuenta no disponible.';
     if (this.form.controls.accountTypesMode.value === 'inherit') {
       return 'Hereda la allowlist del nivel menos específico.';
     }
@@ -356,7 +368,7 @@ export class OperationalRestrictionsComponent implements OnInit {
   }
 
   save(): void {
-    if (!this.canManage) return;
+    if (!this.canManage || !this.canSaveAccountTypes() || !this.canSaveTransactionType()) return;
     this.form.markAllAsTouched();
     if (this.form.invalid) return;
 
@@ -438,14 +450,7 @@ export class OperationalRestrictionsComponent implements OnInit {
   }
 
   transactionLabel(type?: TransactionTypeEnum | null): string {
-    switch (type) {
-      case TransactionTypeEnum.Credit: return 'Crédito';
-      case TransactionTypeEnum.Debit: return 'Débito';
-      case TransactionTypeEnum.Prenotification: return 'Prenotificación';
-      case TransactionTypeEnum.Reversal: return 'Reverso';
-      case TransactionTypeEnum.Return: return 'Devolución';
-      default: return 'Cualquier tipo';
-    }
+    return type == null ? 'Cualquier tipo' : this.transactionCatalog.label(type);
   }
 
   prenotificationLabel(value?: boolean | null): string {
@@ -459,12 +464,7 @@ export class OperationalRestrictionsComponent implements OnInit {
   }
 
   accountTypeLabel(type: AccountTypeEnum): string {
-    switch (type) {
-      case AccountTypeEnum.Checking: return 'Corriente';
-      case AccountTypeEnum.Savings: return 'Ahorros';
-      case AccountTypeEnum.ElectronicDeposits: return 'Depósito electrónico';
-      default: return String(type);
-    }
+    return this.accountCatalog.label(type);
   }
 
   validityLabel(row: CfaOperationalTransactionRestriction): string {
@@ -522,12 +522,22 @@ export class OperationalRestrictionsComponent implements OnInit {
     };
   }
 
+  canSaveTransactionType(): boolean {
+    const type = this.form.controls.transactionType.value;
+    return this.transactionCatalog.available() && (type == null || this.transactionCatalog.contains(type));
+  }
+
+  canSaveAccountTypes(): boolean {
+    if (!this.accountCatalog.ready()) return false;
+    if (this.form.controls.accountTypesMode.value === 'inherit') return true;
+    return (Object.keys(this.accountControlNames).map(Number) as AccountTypeEnum[])
+      .every(code => !this.form.controls[this.accountControlNames[code]].value || this.accountCatalog.contains(code));
+  }
+
   selectedAccountTypes(): AccountTypeEnum[] {
-    const result: AccountTypeEnum[] = [];
-    if (this.form.controls.checking.value) result.push(AccountTypeEnum.Checking);
-    if (this.form.controls.savings.value) result.push(AccountTypeEnum.Savings);
-    if (this.form.controls.electronicDeposits.value) result.push(AccountTypeEnum.ElectronicDeposits);
-    return result;
+    return this.accountCatalog.activeOptions()
+      .filter(option => this.form.controls[this.accountControlNames[option.code]].value)
+      .map(option => option.code);
   }
 
   private populateEditor(row: CfaOperationalTransactionRestriction): void {

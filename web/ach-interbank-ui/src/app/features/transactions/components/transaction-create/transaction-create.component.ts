@@ -1,3 +1,5 @@
+import { TransactionTypesCatalogService } from '../../../../core/services/transaction-types-catalog.service';
+import { AccountTypesCatalogService } from '../../../../core/services/account-types-catalog.service';
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
 import { AbstractControl, FormArray, FormBuilder, FormControl, FormGroup, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
 import { MatAutocompleteModule } from '@angular/material/autocomplete';
@@ -120,6 +122,7 @@ function normalizeCatalogSearch(value: string): string {
 @Component({
   selector: 'app-transaction-create',
   standalone: true,
+  providers: [AccountTypesCatalogService, TransactionTypesCatalogService],
   imports: [
     SharedModule,
     MatAutocompleteModule,
@@ -140,6 +143,8 @@ export class TransactionCreateComponent implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder);
   private readonly api = inject(TransactionsApiService);
   private readonly cdr = inject(ChangeDetectorRef);
+  readonly accountCatalog = inject(AccountTypesCatalogService);
+  readonly transactionTypeCatalog = inject(TransactionTypesCatalogService);
   private readonly router = inject(Router);
   private readonly notifications = inject(NotificationService);
   private readonly financialInstitutionsApi = inject(FinancialInstitutionsApiService);
@@ -174,7 +179,6 @@ export class TransactionCreateComponent implements OnInit, OnDestroy {
   ];
 
   readonly TransactionType = TransactionTypeEnum;
-  readonly AccountType = AccountTypeEnum;
   readonly customers$ = this.customersApi.getAll().pipe(
     map((list) =>
       (list ?? [])
@@ -307,6 +311,8 @@ export class TransactionCreateComponent implements OnInit, OnDestroy {
   });
 
   ngOnInit(): void {
+    this.accountCatalog.load();
+    this.transactionTypeCatalog.load();
     this.form.setValidators([this.validateAccountDifference, this.validateBusinessRules, recipientIdentityValidator()]);
     this.ensureDefaultAddenda();
     this.initializeAutocompleteSubscriptions();
@@ -607,6 +613,24 @@ export class TransactionCreateComponent implements OnInit, OnDestroy {
       this.markAutocompleteControlsAsTouched();
       this.cdr.markForCheck();
       setTimeout(() => this.focusFirstInvalidControl());
+      return;
+    }
+
+    if (!this.transactionTypeCatalog.containsOriginType(this.form.get('type')?.value)) {
+      this.errorMessage.setValue('Selecciona un tipo de operación permitido del catálogo disponible.');
+      this.cdr.markForCheck();
+      return;
+    }
+
+    if (this.form.get('isPrenotification')?.value && !this.transactionTypeCatalog.contains(TransactionTypeEnum.Prenotification)) {
+      this.errorMessage.setValue('El tipo Prenotificación no está activo en el catálogo.');
+      this.cdr.markForCheck();
+      return;
+    }
+
+    if (!this.accountCatalog.contains(this.form.get('accountType')?.value)) {
+      this.errorMessage.setValue('Selecciona un tipo de cuenta válido del catálogo disponible.');
+      this.cdr.markForCheck();
       return;
     }
 

@@ -89,10 +89,14 @@
             </mat-error>
           </mat-form-field>
 
+          <div *ngIf="transactionTypeCatalog.loading()" role="status">Cargando tipos de transacción…</div>
+          <div *ngIf="!transactionTypeCatalog.loading() && !transactionTypeCatalog.ready()" role="alert">{{ transactionTypeCatalog.error() || 'El tipo Débito no está activo en el catálogo.' }}
+            <button type="button" (click)="transactionTypeCatalog.load()">Reintentar</button>
+          </div>
           <mat-form-field appearance="outline">
             <mat-label>Tipo de operación</mat-label>
             <mat-select formControlName="type" data-validation-path="type">
-              <mat-option [value]="TransactionType.Debit">Débito</mat-option>
+              <mat-option *ngFor="let option of transactionTypeCatalog.originOptions()" [value]="option.code">{{ option.name }}</mat-option>
             </mat-select>
             <mat-hint>Las operaciones monetarias originadas por CFA se registran como débito.</mat-hint>
             <mat-error *ngIf="form.get('type')?.hasError('required')">Selecciona el tipo de operación.</mat-error>
@@ -367,12 +371,14 @@
             </mat-error>
           </mat-form-field>
 
+          <div *ngIf="accountCatalog.loading()" role="status">Cargando tipos de cuenta…</div>
+          <div *ngIf="accountCatalog.error()" role="alert">{{ accountCatalog.error() }}
+            <button type="button" (click)="accountCatalog.load()">Reintentar</button>
+          </div>
           <mat-form-field appearance="outline">
             <mat-label>Tipo de cuenta destino</mat-label>
             <mat-select formControlName="accountType" data-validation-path="accountType">
-              <mat-option [value]="AccountType.Checking">Cuenta corriente</mat-option>
-              <mat-option [value]="AccountType.Savings">Cuenta de ahorros</mat-option>
-              <mat-option [value]="AccountType.ElectronicDeposits">Depósitos electrónicos</mat-option>
+              <mat-option *ngFor="let option of accountCatalog.activeOptions()" [value]="option.code">{{ option.name }}</mat-option>
             </mat-select>
             <mat-error>Selecciona el tipo de cuenta.</mat-error>
           </mat-form-field>
@@ -650,7 +656,7 @@
         mat-flat-button
         color="primary"
         type="submit"
-        [disabled]="isSubmitting.value || catalogsLoading"
+        [disabled]="isSubmitting.value || catalogsLoading || !accountCatalog.contains(form.get('accountType')?.value) || !transactionTypeCatalog.ready() || (form.get('isPrenotification')?.value && !transactionTypeCatalog.contains(TransactionType.Prenotification))"
         data-testid="transaction-submit"
       >
         <mat-spinner *ngIf="isSubmitting.value" diameter="20" aria-hidden="true"></mat-spinner>

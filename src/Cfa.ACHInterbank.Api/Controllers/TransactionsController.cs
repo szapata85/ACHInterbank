@@ -200,6 +200,8 @@ public class TransactionsController : ControllerBase
     public async Task<IActionResult> CreateTransaction([FromBody] AchTransactionRequest request, CancellationToken ct)
     {
         if (request is null) return BadRequest("El cuerpo de la solicitud no puede estar vacío.");
+        if (!Enum.IsDefined(request.Type)) return BadRequest("El tipo de transacción es obligatorio y debe ser válido.");
+        if (!Enum.IsDefined(request.AccountType)) return BadRequest("El tipo de cuenta es obligatorio y debe ser válido.");
         if (!request.IsPrenotification && request.Amount <= 0) return BadRequest("El monto debe ser mayor a cero.");
         if (string.IsNullOrWhiteSpace(request.TransactionExternalId) && string.IsNullOrWhiteSpace(request.Reference))
             return BadRequest("Debe enviar transactionExternalId o reference (legado).");
@@ -443,11 +445,13 @@ public class AchTransactionRequest
     /// <summary>Referencia legada o transicional usada como respaldo cuando no se informa TransactionExternalId.</summary>
     public string Reference { get; set; } = string.Empty;
 
-    /// <summary>Tipo de transacción que se desea registrar.</summary>
+    /// <summary>Tipo de transacción obligatorio; código interno activo y permitido por el dominio.</summary>
+    [System.Text.Json.Serialization.JsonRequired]
     public TransactionTypeEnum Type { get; set; }
 
-    /// <summary>Tipo de cuenta o producto asociado a la transacción.</summary>
-    public AccountTypeEnum AccountType { get; set; } = AccountTypeEnum.Checking;
+    /// <summary>Tipo de cuenta o producto obligatorio; no se asigna un valor por defecto.</summary>
+    [System.Text.Json.Serialization.JsonRequired]
+    public AccountTypeEnum AccountType { get; set; }
 
     /// <summary>Indica si la instrucción corresponde a una prenotificación.</summary>
     public bool IsPrenotification { get; set; }

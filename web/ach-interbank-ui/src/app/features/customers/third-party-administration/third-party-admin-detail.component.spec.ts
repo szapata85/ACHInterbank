@@ -1,3 +1,4 @@
+import { CatalogTypesApiService } from '../../../features/catalogs/services/catalog-types-api.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
@@ -115,6 +116,10 @@ describe('ThirdPartyAdminDetailComponent', () => {
     await TestBed.configureTestingModule({
       imports: [ThirdPartyAdminDetailComponent],
       providers: [
+        { provide: CatalogTypesApiService, useValue: { list: jasmine.createSpy('list').and.returnValue(of([
+          { code: '1', name: 'Cuenta corriente' }, { code: '2', name: 'Ahorros desde API' },
+          { code: '3', name: 'Depósito electrónico' }
+        ])) } },
         { provide: ThirdPartyAdministrationApiService, useValue: api },
         { provide: AuthService, useValue: auth },
         { provide: CustomersApiService, useValue: customers },
@@ -138,6 +143,13 @@ describe('ThirdPartyAdminDetailComponent', () => {
     (component as any).dialog = dialog;
     fixture.changeDetectorRef.markForCheck();
     fixture.detectChanges();
+  });
+
+  it('consulta tipos de cuenta al backend y utiliza las etiquetas recibidas', () => {
+    expect(TestBed.inject(CatalogTypesApiService).list).toHaveBeenCalledWith('account-types');
+    expect(component.accountCatalog.ready()).toBeTrue();
+    expect(component.accountCatalog.options().map(item => item.code)).toEqual([1, 2, 3]);
+    expect(component.accountCatalog.label(2)).toBe('Ahorros desde API');
   });
 
   it('muestra detalle/cuentas enmascaradas y carga historial con cámara, naturaleza, causal y trazabilidad', () => {

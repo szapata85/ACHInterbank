@@ -36,7 +36,7 @@ public sealed class BulkAchTransactionItemRequest
     public TransactionTypeEnum Type { get; set; }
 
     /// <summary>Tipo de cuenta o producto usado para resolver el código transaccional.</summary>
-    public AccountTypeEnum AccountType { get; set; } = AccountTypeEnum.Checking;
+    public AccountTypeEnum AccountType { get; set; }
 
     /// <summary>Indica si el ítem corresponde a una prenotificación.</summary>
     public bool IsPrenotification { get; set; }

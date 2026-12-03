@@ -1,3 +1,4 @@
+import { CatalogTypesApiService } from '../../features/catalogs/services/catalog-types-api.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed, fakeAsync, flush } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
@@ -41,6 +42,13 @@ describe('OperationalRestrictionsComponent', () => {
     await TestBed.configureTestingModule({
       imports: [OperationalRestrictionsComponent],
       providers: [
+        { provide: CatalogTypesApiService, useValue: { list: jasmine.createSpy('list').and.callFake((catalog: string) => catalog === 'transaction-types' ? of([
+          { code: '1', name: 'Crédito' }, { code: '2', name: 'Débito' }, { code: '3', name: 'Prenotificación' },
+          { code: '4', name: 'Reversión' }, { code: '5', name: 'Devolución' }
+        ]) : of([
+          { code: '1', name: 'Cuenta corriente' }, { code: '2', name: 'Ahorros desde API' },
+          { code: '3', name: 'Depósito electrónico' }
+        ])) } },
         provideRouter([]),
         provideNoopAnimations(),
         { provide: OperationalRestrictionsService, useValue: api },
@@ -55,6 +63,31 @@ describe('OperationalRestrictionsComponent', () => {
 
   afterEach(() => {
     TestBed.inject(MatDialog).closeAll();
+  });
+
+  it('consulta tipos de cuenta al backend y utiliza las etiquetas recibidas', () => {
+    expect(TestBed.inject(CatalogTypesApiService).list).toHaveBeenCalledWith('account-types');
+    expect(component.accountCatalog.ready()).toBeTrue();
+    expect(component.accountCatalog.options().map(item => item.code)).toEqual([1, 2, 3]);
+    expect(component.accountCatalog.label(2)).toBe('Ahorros desde API');
+  });
+
+  it('consulta tipos de transacción y bloquea el tipo inactivo', () => {
+    expect(TestBed.inject(CatalogTypesApiService).list).toHaveBeenCalledWith('transaction-types');
+    component.transactionCatalog.options.set([{ code: TransactionTypeEnum.Debit, name: 'Débito', isActive: false }]);
+    component.form.patchValue({ transactionType: TransactionTypeEnum.Debit });
+    expect(component.canSaveTransactionType()).toBeFalse();
+    component.save();
+    expect(api.create).not.toHaveBeenCalled();
+  });
+
+  it('no guarda una restricción explícita si uno de sus tipos seleccionados desapareció del catálogo', () => {
+    component.form.patchValue({ accountTypesMode: 'explicit', savings: true });
+    component.accountCatalog.options.set([{ code: AccountTypeEnum.Checking, name: 'Corriente' }]);
+    expect(component.canSaveAccountTypes()).toBeFalse();
+    component.save();
+    expect(api.create).not.toHaveBeenCalled();
+    expect(api.update).not.toHaveBeenCalled();
   });
 
   it('carga y lista restricciones operacionales CFA con Angular Material', () => {

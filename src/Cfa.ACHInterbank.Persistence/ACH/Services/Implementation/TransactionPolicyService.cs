@@ -90,6 +90,15 @@ public class TransactionPolicyService : ITransactionPolicyService
                 idempotencyKey: idempotencyKey);
         }
 
+        try
+        {
+            await OperationalCatalogAdmission.EnsureOriginAsync(_context, request.Type, request.AccountType, request.IsPrenotification, ct);
+        }
+        catch (ArgumentException ex)
+        {
+            return Reject(ex.Message, cycle, idempotencyKey: idempotencyKey);
+        }
+
         // 4. Apply persisted CFA operational restrictions using the versioned cycle-config id.
         var restriction = await _operationalRestrictionResolver.ResolveAsync(
             new CfaOperationalTransactionRestrictionRequest(
