@@ -1,5 +1,7 @@
+using Cfa.ACHInterbank.Domain.Entities.Navigation;
 using Cfa.ACHInterbank.Persistence.Configuration;
 using Cfa.ACHInterbank.Persistence.DataBase;
+using Cfa.ACHInterbank.Persistence.Navigation.Seeders;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
@@ -66,6 +68,51 @@ public class NavigationMenuSeedTests
         Assert.Equal(MenuItemConfiguration.NachaLayoutsId, profilesItem.ParentId);
         Assert.Single(profileRouteItems);
         Assert.Equal(MenuItemConfiguration.NachaDefinitionsId, profileRouteItems[0].Id);
+    }
+
+    [Fact]
+    public async Task CyclesSeed_PreservesLegacyUsersMenuAtCatalogId()
+    {
+        await using var context = CreateContext();
+        var usersMenu = new MenuItem
+        {
+            Id = MenuItemConfiguration.AchCyclesCatalogId,
+            MenuId = MenuConfiguration.MainMenuId,
+            ParentId = MenuItemConfiguration.UsersId,
+            Label = "Administrar usuarios",
+            Route = "/users/list",
+            Exact = true,
+            IsActive = true
+        };
+        context.MenuItems.Add(usersMenu);
+        context.MenuItemRoles.Add(new MenuItemRole
+        {
+            MenuItemId = usersMenu.Id,
+            RoleId = RoleConfiguration.AdminRoleId
+        });
+        context.MenuItemPermissions.Add(new MenuItemPermission
+        {
+            MenuItemId = usersMenu.Id,
+            PermissionId = PermissionConfiguration.ManageUsersPermissionId
+        });
+        await context.SaveChangesAsync();
+
+        var seeder = new CyclesMenuSeeder(context);
+        await seeder.SeedAsync();
+        await seeder.SeedAsync();
+
+        Assert.Equal("/users/list", usersMenu.Route);
+        Assert.Equal(MenuItemConfiguration.UsersId, usersMenu.ParentId);
+        Assert.True(usersMenu.IsActive);
+        Assert.True(await context.MenuItemRoles.AnyAsync(link =>
+            link.MenuItemId == usersMenu.Id && link.RoleId == RoleConfiguration.AdminRoleId));
+        Assert.Equal(new[] { PermissionConfiguration.ManageUsersPermissionId }, await context.MenuItemPermissions
+            .Where(link => link.MenuItemId == usersMenu.Id)
+            .Select(link => link.PermissionId)
+            .ToArrayAsync());
+        var cyclesCatalog = await context.MenuItems.SingleAsync(item =>
+            item.ParentId == MenuItemConfiguration.AchCyclesId && item.Route == "/ach-cycles");
+        Assert.NotEqual(usersMenu.Id, cyclesCatalog.Id);
     }
 
     private static AchDbContext CreateContext()

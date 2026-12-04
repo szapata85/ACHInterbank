@@ -7,6 +7,22 @@ ACH Interbank es la solución para procesamiento operativo de transferencias int
 
 Para el stack Docker SQL Server, use `docker-ach.cmd` desde CMD (o `dotnet run --project tools/AchInterbank.DockerCli -- <accion>` desde cualquier terminal). La configuracion se centraliza en `appsettings.json`; para Docker SQL Server local configure alli la cadena SQL, sin versionar contraseñas. Instrucciones completas en [README-Docker-Sin-PowerShell.md](README-Docker-Sin-PowerShell.md). Los scripts PowerShell históricos no son necesarios para este flujo.
 
+### Redespliegue local con respaldo
+
+Con Git, .NET SDK 10, Docker Compose, Buildx y un stack local existente con SQL Server Developer, ejecute `docker-ach.cmd redeploy` desde CMD. También puede ejecutar `powershell -NoProfile -File scripts\redeploy.ps1` en Windows o `bash scripts/redeploy.sh` en Linux. El ejecutor usa la configuración local que ya utiliza el stack. Para JWT acepta `ACH_JWT_SECRET` del entorno o el valor configurado en `appsettings.json`.
+
+El comando genera un respaldo SQL de solo copia con checksum, ejecuta `RESTORE VERIFYONLY` y compara el SHA-256 de la copia del host. Guardará el respaldo, las etiquetas de las imágenes anteriores y el historial EF en `ACHInterbank-backups` dentro de los datos de aplicación del usuario, cuya ruta muestra al comenzar. El subdirectorio de cada ejecución tiene acceso restringido al usuario del sistema operativo.
+
+El ejecutor construye API y SPA sin caché a partir de los archivos actuales del checkout. El contexto temporal excluye el archivo local de configuración y la API lo recibe por el montaje de Compose. Tras compilar ambos componentes, el ejecutor retira el stack con `down --remove-orphans`, conserva el volumen, recrea SQL Server con la versión activa, y espera a que arranque la API con las migraciones EF y sus seeders. Comprueba el historial de migraciones y la integridad SQL antes de levantar la SPA y comprobar su conectividad. Cualquier etapa fallida devuelve un código distinto de cero.
+
+Para volver a las imágenes anteriores, suministre las variables de entorno de su configuración local de forma privada y use el archivo `rollback.compose.yml` guardado con el respaldo.
+
+```cmd
+docker compose -p achinterbank -f docker-compose.yml -f "<carpeta-del-respaldo>\rollback.compose.yml" up -d --wait --no-build --pull never --force-recreate
+```
+
+Compruebe primero la compatibilidad de las imágenes anteriores con el historial EF actual. Si cambió el esquema y las imágenes anteriores requieren la base previa, valide el respaldo restaurándolo en una instancia SQL local aislada. Coordine el reemplazo de la base activa y preserve los datos generados desde el respaldo antes de efectuar ese cambio.
+
 ## Arranque local desde Visual Studio 2026
 
 La configuracion de la API, tanto para Visual Studio como para IIS, esta centralizada en `src/Cfa.ACHInterbank.Api/appsettings.json`:

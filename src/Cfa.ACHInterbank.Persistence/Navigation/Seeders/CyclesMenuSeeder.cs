@@ -107,7 +107,7 @@ public sealed class CyclesMenuSeeder : IDbSeeder
         string icon,
         int order)
     {
-        var item = await _context.MenuItems.FirstOrDefaultAsync(x => x.Id == id)
+        var item = await _context.MenuItems.FirstOrDefaultAsync(x => x.Id == id && x.Route == route)
             ?? await _context.MenuItems.FirstOrDefaultAsync(x =>
                 x.ParentId == parentId && x.Route == route);
 

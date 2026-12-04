@@ -10,6 +10,7 @@ using Cfa.ACHInterbank.Domain.Models.ACH.Enums;
 using Cfa.ACHInterbank.Persistence.ACH.Services.Implementation;
 using Cfa.ACHInterbank.Persistence.DataBase;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 using Quartz;
 
@@ -169,7 +170,29 @@ public class AchTacitAcceptanceJobHandler : ITaskHandler
             $"Omitidas: {skipped}. Errores: {errors}. Cursor: {lastExamined}. UtcNow: {now:O}.";
     }
 
-    private async Task<bool> ApplyIfSafeAsync(int transactionId, DateTimeOffset now, CancellationToken ct)
+    private Task<bool> ApplyIfSafeAsync(int transactionId, DateTimeOffset now, CancellationToken ct)
+    {
+        long? committingEventId = null;
+        return _db.Database.CreateExecutionStrategy().ExecuteAsync(
+            transactionId,
+            (_, id, token) =>
+            {
+                committingEventId = null;
+                return ApplyAttemptAsync(id, now, eventId => committingEventId = eventId, token);
+            },
+            async (_, id, token) =>
+            {
+                // A concurrent attempt can use the same idempotency key after a rollback.
+                // Only this attempt's event proves that its commit succeeded.
+                var committed = committingEventId is long eventId
+                    && await _db.AchTransactionStateEvents.AsNoTracking()
+                        .AnyAsync(x => x.Id == eventId && x.AchTransactionId == id, token);
+                return new ExecutionResult<bool>(committed, committed);
+            }, ct);
+    }
+
+    private async Task<bool> ApplyAttemptAsync(
+        int transactionId, DateTimeOffset now, Action<long> markCommittingEvent, CancellationToken ct)
     {
         // The state transition and the final guard share one persistence transaction.
         // Serializable is required to prevent a concurrent inbound return from being
@@ -182,6 +205,8 @@ public class AchTacitAcceptanceJobHandler : ITaskHandler
         {
             var original = await _db.AchTransactions.AsNoTracking()
                 .Include(x => x.AchCycle)
+                    .ThenInclude(cycle => cycle.ClearingHouse)
+                    .ThenInclude(house => house!.ClearingHouseConfig)
                 .FirstOrDefaultAsync(x => x.Id == transactionId, ct);
             if (original is null || !original.IsPrenotification
                 || original.State != AchTransferStateEnum.Pending
@@ -367,16 +392,26 @@ public class AchTacitAcceptanceJobHandler : ITaskHandler
                     hasResponse || hasGeneratedReturn || linkedInboundResponse))
                 return false;
 
+            var idempotencyKey = $"apn-tacit:{transactionId}";
             var result = await _stateTransitionService.TransitionAsync(new AchStateTransitionRequest(
                 transactionId,
                 AchTransferStateEnum.AppliedTacitly,
                 AchStateEventSourceEnum.System,
                 PayloadJson: "{\"origin\":\"quartz-ach-tacit-acceptance\",\"deadlineAuthority\":\"recalculated-clearing-house-policy\",\"gate\":\"APN-I12\"}",
                 ChangedAtUtc: now.UtcDateTime,
-                IdempotencyKey: $"apn-tacit:{transactionId}",
+                IdempotencyKey: idempotencyKey,
                 ClearingHouseId: houseId), ct);
 
-            if (transaction is not null) await transaction.CommitAsync(ct);
+            if (transaction is not null)
+            {
+                if (result.Applied)
+                {
+                    markCommittingEvent(_db.AchTransactionStateEvents.Local
+                        .Single(x => x.IdempotencyKey == idempotencyKey).Id);
+                }
+
+                await transaction.CommitAsync(ct);
+            }
             return result.Applied;
         }
         finally

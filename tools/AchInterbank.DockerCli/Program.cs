@@ -24,7 +24,7 @@ static int Execute(string[] args)
     }
 
     string action = args[0].ToLowerInvariant();
-    HashSet<string> allowedActions = ["config", "infra", "migrate", "up", "down", "reset", "status", "logs"];
+    HashSet<string> allowedActions = ["config", "infra", "migrate", "up", "down", "reset", "status", "logs", "redeploy"];
     if (!allowedActions.Contains(action))
         throw new InvalidOperationException($"Acción no reconocida: {args[0]}. Use --help.");
 
@@ -79,15 +79,32 @@ static int Execute(string[] args)
     if (dbName is null || !Regex.IsMatch(dbName, "^[A-Za-z][A-Za-z0-9_]{0,127}$"))
         throw new InvalidOperationException("El nombre de la base debe contener letras, números o guion bajo, comenzando con una letra.");
 
-    Match serverMatch = Regex.Match(address, @"^(?:localhost|127\.0\.0\.1)(?:,(\d{1,5}))?$", RegexOptions.IgnoreCase);
+    Match serverMatch = Regex.Match(address,
+        @"^(?:tcp:)?(?<host>localhost|127\.0\.0\.1|sqlserver|192\.168\.50\.10)(?:,\s*(?<port>\d{1,5}))?$",
+        RegexOptions.IgnoreCase);
     if (!serverMatch.Success)
-        throw new InvalidOperationException("Use Server=127.0.0.1,1433 (o localhost,puerto) en la cadena local de appsettings.json; no LocalDB.");
-    int port = serverMatch.Groups[1].Success ? int.Parse(serverMatch.Groups[1].Value) : 1433;
+        throw new InvalidOperationException("Use el puerto local publicado o la dirección SQL del stack Docker de desarrollo.");
+    string host = serverMatch.Groups["host"].Value;
+    bool dockerAddress = host.Equals("sqlserver", StringComparison.OrdinalIgnoreCase) || host == "192.168.50.10";
+    int port = serverMatch.Groups["port"].Success ? int.Parse(serverMatch.Groups["port"].Value) : 1433;
+    if (dockerAddress)
+    {
+        if (port != 1433)
+            throw new InvalidOperationException("El destino interno de SQL Server debe usar el puerto 1433.");
+        string? published = Environment.GetEnvironmentVariable("SQLSERVER_HOST_PORT");
+        if (!string.IsNullOrWhiteSpace(published) && !int.TryParse(published, out port))
+            throw new InvalidOperationException("SQLSERVER_HOST_PORT no es un puerto válido.");
+    }
     if (port is < 1 or > 65535)
         throw new InvalidOperationException("Puerto SQL Server inválido.");
 
     // ADO.NET del host usa 127.0.0.1; dentro de Docker la API usa el DNS del servicio.
     string serverKey = FindKey(sqlHost, "Server", "Data Source", "Address", "Addr", "Network Address")!;
+    if (dockerAddress)
+    {
+        sqlHost[serverKey] = $"127.0.0.1,{port}";
+        connection = sqlHost.ConnectionString;
+    }
     sqlHost[serverKey] = "sqlserver,1433";
 
     Dictionary<string, string> composeEnv = new(StringComparer.OrdinalIgnoreCase)
@@ -99,9 +116,20 @@ static int Execute(string[] args)
         ["DATABASE_APPLY_MIGRATIONS"] = (db.GetProperty("ApplyMigrations").GetBoolean() && !options.Contains("--no-auto-migrations")).ToString().ToLowerInvariant(),
         ["DATABASE_APPLY_SEED"] = ((db.GetProperty("ApplySeed").GetBoolean() || options.Contains("--seed")) && !options.Contains("--no-seed")).ToString().ToLowerInvariant()
     };
+    string? jwt = Environment.GetEnvironmentVariable("ACH_JWT_SECRET");
+    if (string.IsNullOrWhiteSpace(jwt) &&
+        settings.RootElement.TryGetProperty("appSettings", out JsonElement appSettings) &&
+        appSettings.TryGetProperty("tokenManager", out JsonElement tokenManager) &&
+        tokenManager.TryGetProperty("secretKetJwt", out JsonElement configuredJwt))
+        jwt = configuredJwt.GetString();
+    if (!string.IsNullOrWhiteSpace(jwt))
+        composeEnv["ACH_JWT_SECRET"] = jwt;
 
     switch (action)
     {
+        case "redeploy":
+            LocalRedeploy.Execute(root, composeEnv, dbName, port);
+            break;
         case "config":
             // No mostrar `docker compose config`: contiene secretos resueltos.
             Compose(root, composeEnv, "config", "-q");
@@ -225,6 +253,7 @@ static void PrintHelp()
           up [--seed] [--no-auto-migrations] [--no-build] [--no-seed]
                                          Construye/levanta API, SPA y SQL Server
           status                         Lista contenedores del proyecto
+          redeploy                       Respalda, reconstruye y recrea el stack local
           logs                           Últimas 100 líneas de logs
           down                           Apaga el stack; conserva volumen SQL
           reset --confirm-data-loss      Elimina contenedores y volumen SQL (DESTRUCTIVO)

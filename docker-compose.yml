@@ -89,7 +89,7 @@ services:
       interval: 10s
       timeout: 8s
       retries: 30
-      start_period: 60s
+      start_period: 6m
     restart: unless-stopped
 
   achinterbank-spa:
